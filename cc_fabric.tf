@@ -202,9 +202,11 @@ locals {
     )
   }
 
-  device_name_to_id = try({
-    for device in data.catalystcenter_network_devices.all_devices.devices : device.hostname => device.id
-  }, {})
+  # Hostnames win over the extended node aliases (cc_extended_nodes.tf).
+  device_name_to_id = try(merge(
+    local.extended_node_aliases,
+    { for device in data.catalystcenter_network_devices.all_devices.devices : device.hostname => device.id }
+  ), {})
 
   device_name_to_ip = try(merge(
     {
@@ -752,6 +754,7 @@ locals {
     for fd in local.fabric_devices_flat : fd.name => fd
     if strcontains(try(fd.state, ""), "PROVISION")
     && try(fd.fabric_roles, null) != null
+    && !contains(try(fd.fabric_roles, []), "EXTENDED_NODE")
     && contains(local.sites, fd.fabric_site_name)
   }
 
@@ -1160,7 +1163,7 @@ locals {
             tonumber(regex("([0-9]+)$", split("-", assignment.interfaces_range)[0])[0]),
             tonumber(regex("([0-9]+)$", split("-", assignment.interfaces_range)[1])[0]) + 1
             ) : {
-            interface_name             = format("%s/%s", regex("(^[A-Za-z]+[0-9]+/[0-9]+)", split("-", assignment.interfaces_range)[0])[0], z)
+            interface_name             = format("%s/%s", regex("^(.*)/[0-9]+$", split("-", assignment.interfaces_range)[0])[0], z)
             connected_device_type      = try(assignment.connected_device_type, null)
             data_vlan_name             = try(assignment.data_vlan_name, null)
             security_group_name        = try(assignment.security_group_name, null)
@@ -1199,7 +1202,7 @@ locals {
 }
 
 resource "catalystcenter_fabric_port_assignments" "port_assignments" {
-  for_each = { for device in local.fabric_devices_flat : device.name => device if(strcontains(try(device.state, ""), "PROVISION")) && try(contains(device.fabric_roles, "EDGE_NODE"), false) && length(try(device.port_assignments.interfaces, [])) > 0 && contains(local.sites, device.fabric_site_name) }
+  for_each = { for device in local.fabric_devices_flat : device.name => device if(strcontains(try(device.state, ""), "PROVISION")) && (try(contains(device.fabric_roles, "EDGE_NODE"), false) || (try(contains(device.fabric_roles, "EXTENDED_NODE"), false) && lookup(local.device_name_to_id, device.name, null) != null)) && length(try(device.port_assignments.interfaces, [])) > 0 && contains(local.sites, device.fabric_site_name) }
 
   fabric_id = try(catalystcenter_fabric_zone.fabric_zone[each.value.fabric_zone_name].id, catalystcenter_fabric_site.fabric_site[each.value.fabric_site_name].id, null)
   network_device_id = coalesce(

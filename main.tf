@@ -154,7 +154,7 @@ locals {
       port_assignments = {
         interfaces = [
           for assignment in try(device.port_assignments.interfaces, device.port_assignments, []) : merge(assignment, {
-            authenticate_template_name = try(assignment.authenticate_template_name, assignment.authentication_template)
+            authenticate_template_name = try(assignment.authenticate_template_name, assignment.authentication_template, null)
           })
         ]
         port_channels = try(device.port_assignments.port_channels, null)
