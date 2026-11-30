@@ -5,7 +5,7 @@
 - Add `skip_unreachable_targets` to `cli_templates.projects` templates and `template_device_association.templates` to deploy to the reachable devices when a device is unreachable. Requires provider `~> 0.6.8`
 - Add `map_archive_path` to `sites.areas` to import a map archive (floor images, walls and planned APs) for the area. Requires provider `~> 0.6.9`
 - Add `deploy_order` support for composite templates in `template_device_association`
-- Add support for extended nodes, identified by `serial_number`: declare the node in `inventory.devices` (with `state`, `site` and `device_role`) and in `fabric_devices` with the `EXTENDED_NODE` role to assign its ports to VLANs. The node is provisioned like any other switch, and skipped with a warning until Catalyst Center has onboarded it. `INIT` declares a placeholder, `REPROVISION` re-provisions it on every apply
+- Add support for extended nodes and policy extended nodes, identified by `serial_number`: declare the node in `inventory.devices` (with `state`, `site` and `device_role: ACCESS`) and in `fabric_devices` with the `EXTENDED_NODE` or `POLICY_EXTENDED_NODE` role to assign its ports to VLANs. `state: INIT` does nothing; the first `PROVISION` provisions the node, adopts its fabric membership and applies its ports; later `PROVISION` changes nothing; `REPROVISION` re-provisions it. Removing the node, or setting it back to `INIT`, removes it from the fabric and then un-provisions it. The node is skipped with a warning until Catalyst Center has onboarded it and added it to the fabric. Requires provider `~> 0.6.10`
 
 **Bug Fixes:**
 - Fix `port_assignments.interfaces[].interfaces_range` for two-part interface names such as `GigabitEthernet1/5-1/6` (IE switches), which expanded to `GigabitEthernet1/5/5`
