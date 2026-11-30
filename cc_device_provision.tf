@@ -108,6 +108,7 @@ locals {
       fqdn_name = try(d.fqdn_name, d.name)
       device_ip = try(d.device_ip, null)
     }... if d.state == "ASSIGN" && contains(local.sites, try(d.site, "NONE")) && try(d.type, null) != "AccessPoint"
+    && !contains(local.extended_node_names, d.name)
     && (
       lookup(local.device_name_to_id, d.name, null) != null ||
       lookup(local.device_name_to_id, try(d.fqdn_name, ""), null) != null ||
@@ -137,7 +138,7 @@ locals {
   missing_devices = [
     for device in try(local.catalyst_center.inventory.devices, []) :
     device
-    if(strcontains(device.state, "PROVISION") || device.state == "ASSIGN")
+    if(strcontains(device.state, "PROVISION") || (device.state == "ASSIGN" && !contains(local.extended_node_names, device.name)))
     && try(device.type, null) != "AccessPoint"
     && lookup(local.device_name_to_id, device.name, null) == null
     && lookup(local.device_name_to_id, try(device.fqdn_name, ""), null) == null
@@ -314,6 +315,7 @@ resource "catalystcenter_device_role" "role" {
     if(strcontains(device.state, "PROVISION") || device.state == "ASSIGN")
     && contains(local.sites, try(device.site, "NONE"))
     && try(device.type, null) != "AccessPoint"
+    && !(device.state == "ASSIGN" && contains(local.extended_node_names, device.name))
     && (
       lookup(local.device_name_to_id, device.name, null) != null ||
       lookup(local.device_name_to_id, try(device.fqdn_name, ""), null) != null ||
