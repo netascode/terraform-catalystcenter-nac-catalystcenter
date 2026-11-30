@@ -8,6 +8,7 @@
 
 **Bug Fixes:**
 - Fix wireless controller provisioning not configuring interfaces and VLANs on the controller; set them with `inventory.devices[].interfaces`
+- Fix "Duplicate object key" error when inventory devices share a short name (text before the first dot), such as default AP names
 
 ## 0.6.0
 

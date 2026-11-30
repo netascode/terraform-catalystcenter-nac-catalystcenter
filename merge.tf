@@ -34,6 +34,10 @@ resource "terraform_data" "validation" {
       ])
       error_message = "A template association with unmanaged: true must not also have a definition under cli_templates.projects. Remove its definition to use the existing controller template, or omit unmanaged to manage it."
     }
+    precondition {
+      condition     = length(local.ambiguous_fabric_device_references) == 0
+      error_message = "Fabric device names must identify a single inventory device. These names are short names shared by multiple inventory devices; use the full name instead:\n${join("\n", [for ref in local.ambiguous_fabric_device_references : "  - ${ref.name} matches ${join(", ", ref.matches)}"])}"
+    }
   }
 }
 
