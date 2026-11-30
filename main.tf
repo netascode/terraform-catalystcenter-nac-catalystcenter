@@ -89,35 +89,58 @@ locals {
   }
 
   # Index every supported device-name form before joining fabric and inventory data.
-  inventory_device_aliases = flatten([
-    for device in local.raw_inventory_devices : [
-      for alias in distinct(concat(
-        [
-          for name in [
-            try(device.name, null),
-            try(device.device_name, null),
-            try(device.fqdn_name, null),
-            try(device.hostname, null),
-          ] : name if name != null
-        ],
-        [
-          for name in [
-            try(device.name, null),
-            try(device.device_name, null),
-            try(device.fqdn_name, null),
-            try(device.hostname, null),
-          ] : split(".", name)[0] if name != null && strcontains(name, ".")
-        ],
-        )) : {
-        alias  = alias
-        device = device
-      }
-    ]
-  ])
+  inventory_device_names = [
+    for device in local.raw_inventory_devices : distinct([
+      for name in [
+        try(device.name, null),
+        try(device.device_name, null),
+        try(device.fqdn_name, null),
+        try(device.hostname, null),
+      ] : name if name != null
+    ])
+  ]
 
-  inventory_devices_by_alias = {
-    for entry in local.inventory_device_aliases : entry.alias => entry.device
+  # Full names must be unique across the inventory.
+  inventory_device_full_aliases = {
+    for entry in flatten([
+      for index, names in local.inventory_device_names : [
+        for name in names : { alias = name, index = index }
+      ]
+    ]) : entry.alias => entry.index
   }
+
+  # Short names (text before the first dot) may be shared by several devices.
+  inventory_device_short_aliases = {
+    for entry in flatten([
+      for index, names in local.inventory_device_names : [
+        for name in names : { alias = split(".", name)[0], index = index }
+        if strcontains(name, ".")
+      ]
+    ]) : entry.alias => entry.index...
+  }
+
+  # Keep only unambiguous short names; full names take precedence.
+  inventory_devices_by_alias = merge(
+    {
+      for alias, indexes in local.inventory_device_short_aliases : alias => local.raw_inventory_devices[indexes[0]]
+      if length(distinct(indexes)) == 1 && !contains(keys(local.inventory_device_full_aliases), alias)
+    },
+    {
+      for alias, index in local.inventory_device_full_aliases : alias => local.raw_inventory_devices[index]
+    },
+  )
+
+  # Fabric devices referenced by an ambiguous short name (validated in merge.tf).
+  ambiguous_fabric_device_references = [
+    for device in try(local.raw_fabric.fabric_devices, []) : {
+      name = try(device.name, device.device_name, "")
+      matches = [
+        for index in distinct(local.inventory_device_short_aliases[try(device.name, device.device_name, "")]) : local.inventory_device_names[index][0]
+      ]
+    }
+    if !contains(keys(local.inventory_devices_by_alias), try(device.name, device.device_name, "")) &&
+    length(distinct(try(local.inventory_device_short_aliases[try(device.name, device.device_name, "")], []))) > 1
+  ]
 
   # Normalize top-level fabric devices. Devices without an explicit fabric site
   # inherit the most-specific matching prefix from their inventory site.

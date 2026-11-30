@@ -8,6 +8,7 @@
 
 **Bug Fixes:**
 - Fix wireless controller provisioning not configuring interfaces and VLANs on the controller; set them with `inventory.devices[].interfaces`
+- Fix "Duplicate object key" plan error when inventory devices share the name part before the first dot. A fabric device referencing such a shared short name is now rejected with a plan-time error asking for the full name
 
 ## 0.6.0
 
