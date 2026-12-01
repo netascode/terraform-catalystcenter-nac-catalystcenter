@@ -72,7 +72,7 @@ locals {
       device_ip     = try(d.device_ip, null)
       serial_number = try(d.serial_number, null)
     }... if(strcontains(d.state, "PROVISION") || d.state == "ASSIGN") && contains(local.sites, try(d.site, "NONE")) && try(d.type, null) == "AccessPoint"
-    && !contains(keys(local.planned_access_point_bindings), "${try(d.site, "")}/${try(d.planned_access_point, "")}")
+    && try(local.planned_access_point_bindings["${try(d.site, "")}/${try(d.planned_access_point, "")}"].name, null) != d.name
     && (
       lookup(local.device_serial_to_id, try(d.serial_number, ""), null) != null ||
       lookup(local.device_name_to_id, d.name, null) != null ||
@@ -107,7 +107,7 @@ locals {
   # Access points bound to a planned access point on their floor with
   # `planned_access_point`, keyed by "<floor>/<planned access point name>" like
   # `floor_planned_access_points` in cc_sites.tf. The assignment moves the access
-  # point to the planned position and assigns it to the floor, so these access
+  # point to the planned position and assigns it to the floor, so the bound access
   # points are left out of `access_points_to_site`: an access point that is
   # already assigned to the floor leaves a stray planned access point behind.
   planned_access_point_binding_groups = {
@@ -135,7 +135,8 @@ locals {
   }
 
   # A planned access point takes one access point; when several claim it, the
-  # first one in the data model is assigned.
+  # first one in the data model is placed and the others are assigned to the
+  # floor without a position.
   planned_access_point_bindings = {
     for key, group in local.planned_access_point_binding_groups : key => group[0]
   }
@@ -156,6 +157,14 @@ locals {
     if try(d.type, null) == "AccessPoint" && try(d.planned_access_point, null) != null
     && !contains([for f in local.flat_floors : "${f.parent_name}/${f.name}"], try(d.site, "NONE"))
   ]
+
+  # Bindings to a name that the floor's `planned_access_points` does not define
+  # are still sent by name, as the planned access point may exist outside the data model.
+  planned_access_point_bindings_undefined = [
+    for key, b in local.planned_access_point_bindings : b
+    if !contains(keys(local.floor_planned_access_points), key)
+    && contains([for k, ap in local.floor_planned_access_points : ap.floor_key], b.floor)
+  ]
 }
 
 check "planned_access_point_binding_validation" {
@@ -168,7 +177,14 @@ check "planned_access_point_binding_validation" {
 check "planned_access_point_duplicate_binding_validation" {
   assert {
     condition     = length(local.planned_access_point_duplicate_bindings) == 0
-    error_message = "❌ The following planned access points are set as `planned_access_point` on more than one access point; only the first access point is assigned:\n\n${join("\n", [for key, names in local.planned_access_point_duplicate_bindings : "  • ${key}: ${join(", ", names)}"])}\n\nAction required: Set each planned access point on one access point only."
+    error_message = "❌ The following planned access points are set as `planned_access_point` on more than one access point; only the first access point is placed at the planned access point, the others are assigned to the floor without a position:\n\n${join("\n", [for key, names in local.planned_access_point_duplicate_bindings : "  • ${key}: ${join(", ", names)}"])}\n\nAction required: Set each planned access point on one access point only."
+  }
+}
+
+check "planned_access_point_name_validation" {
+  assert {
+    condition     = length(local.planned_access_point_bindings_undefined) == 0
+    error_message = "❌ The following access points set `planned_access_point` to a name that is not in `planned_access_points` of their floor:\n\n${join("\n", [for b in local.planned_access_point_bindings_undefined : "  • ${b.name}: ${b.planned_access_point} (Floor: ${b.floor})"])}\n\nThe assignment fails at apply unless Catalyst Center has a planned access point with this name on the floor.\n\nAction required: Set `planned_access_point` to the name of a planned access point defined on the floor."
   }
 }
 
