@@ -138,7 +138,8 @@ locals {
   missing_devices = [
     for device in try(local.catalyst_center.inventory.devices, []) :
     device
-    if(strcontains(device.state, "PROVISION") || (device.state == "ASSIGN" && !contains(local.extended_node_names, device.name)))
+    if(strcontains(device.state, "PROVISION") || device.state == "ASSIGN")
+    && !contains(local.extended_node_names, device.name)
     && try(device.type, null) != "AccessPoint"
     && lookup(local.device_name_to_id, device.name, null) == null
     && lookup(local.device_name_to_id, try(device.fqdn_name, ""), null) == null
@@ -317,6 +318,7 @@ resource "catalystcenter_device_role" "role" {
     && try(device.type, null) != "AccessPoint"
     && !(device.state == "ASSIGN" && contains(local.extended_node_names, device.name))
     && (
+      contains(local.extended_node_names, device.name) ||
       lookup(local.device_name_to_id, device.name, null) != null ||
       lookup(local.device_name_to_id, try(device.fqdn_name, ""), null) != null ||
       lookup(local.device_ip_to_id, try(device.device_ip, ""), null) != null
@@ -332,16 +334,30 @@ resource "catalystcenter_device_role" "role" {
   role_source = try(each.value.role_source, local.defaults.catalyst_center.inventory.devices.role_source, null)
 
   depends_on = [data.catalystcenter_network_devices.all_devices, catalystcenter_floor.floor, catalystcenter_building.building, catalystcenter_area.area_0, catalystcenter_area.area_1, catalystcenter_area.area_2, catalystcenter_area.area_3, catalystcenter_area.area_4, catalystcenter_area.area_5, catalystcenter_area.area_6, catalystcenter_area.area_7, catalystcenter_area.area_8, catalystcenter_area.area_9, catalystcenter_area.area_10, data.catalystcenter_sites.created_sites]
+
+  lifecycle {
+    precondition {
+      condition     = !contains(local.extended_node_names, each.key) || lookup(local.device_name_to_id, each.key, null) != null
+      error_message = "The extended node ${each.key} is not in Catalyst Center inventory (looked up by serial number). Wait for its onboarding to complete, or set its state to INIT."
+    }
+  }
 }
 
 resource "catalystcenter_provision_device" "provision_device" {
-  for_each = { for device in try(local.catalyst_center.inventory.devices, []) : device.name => device if(strcontains(device.state, "PROVISION")) && ((try(device.primary_managed_ap_locations, null) == null && try(device.secondary_managed_ap_locations, null) == null && try(device.anchor_managed_ap_locations, null) == null && !contains(try(device.fabric_roles, []), "WIRELESS_CONTROLLER_NODE") && !contains(try(device.fabric_roles, []), "EMBEDDED_WIRELESS_CONTROLLER_NODE")) || contains(try(device.fabric_roles, []), "EMBEDDED_WIRELESS_CONTROLLER_NODE")) && contains(local.sites, try(device.site, "NONE")) && var.use_bulk_api == false && try(device.type, null) != "AccessPoint" && (try(device.type, null) != "WirelessController" || contains(try(device.fabric_roles, []), "EMBEDDED_WIRELESS_CONTROLLER_NODE")) && (!contains(local.extended_node_names, device.name) || lookup(local.device_name_to_id, device.name, null) != null) }
+  for_each = { for device in try(local.catalyst_center.inventory.devices, []) : device.name => device if(strcontains(device.state, "PROVISION")) && ((try(device.primary_managed_ap_locations, null) == null && try(device.secondary_managed_ap_locations, null) == null && try(device.anchor_managed_ap_locations, null) == null && !contains(try(device.fabric_roles, []), "WIRELESS_CONTROLLER_NODE") && !contains(try(device.fabric_roles, []), "EMBEDDED_WIRELESS_CONTROLLER_NODE")) || contains(try(device.fabric_roles, []), "EMBEDDED_WIRELESS_CONTROLLER_NODE")) && contains(local.sites, try(device.site, "NONE")) && var.use_bulk_api == false && try(device.type, null) != "AccessPoint" && (try(device.type, null) != "WirelessController" || contains(try(device.fabric_roles, []), "EMBEDDED_WIRELESS_CONTROLLER_NODE")) }
 
   site_id           = var.use_bulk_api ? coalesce(local.site_id_list_bulk[each.value.site], local.data_source_created_sites_list[each.value.site]) : local.site_id_list[each.value.site]
   network_device_id = try(local.device_name_to_id[each.value.name], local.device_name_to_id[each.value.fqdn_name], local.device_ip_to_id[each.value.device_ip])
   reprovision       = try(each.value.state, null) == "REPROVISION" ? true : false
   clean_up_config   = try(each.value.clean_up_config, local.defaults.catalyst_center.inventory.devices.clean_up_config, null)
   depends_on        = [catalystcenter_device_role.role, catalystcenter_assign_device_to_site.devices_to_site]
+
+  lifecycle {
+    precondition {
+      condition     = !contains(local.extended_node_names, each.key) || lookup(local.device_name_to_id, each.key, null) != null
+      error_message = "The extended node ${each.key} is not in Catalyst Center inventory (looked up by serial number). Wait for its onboarding to complete, or set its state to INIT."
+    }
+  }
 }
 
 resource "catalystcenter_provision_devices" "provision_devices" {

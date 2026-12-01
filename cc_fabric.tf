@@ -1202,7 +1202,7 @@ locals {
 }
 
 resource "catalystcenter_fabric_port_assignments" "port_assignments" {
-  for_each = { for device in local.fabric_devices_flat : device.name => device if(strcontains(try(device.state, ""), "PROVISION")) && (try(contains(device.fabric_roles, "EDGE_NODE"), false) || contains(keys(local.extended_nodes_in_fabric), device.name)) && length(try(device.port_assignments.interfaces, [])) > 0 && contains(local.sites, device.fabric_site_name) }
+  for_each = { for device in local.fabric_devices_flat : device.name => device if(strcontains(try(device.state, ""), "PROVISION")) && (try(contains(device.fabric_roles, "EDGE_NODE"), false) || contains(keys(local.extended_nodes_to_manage), device.name)) && length(try(device.port_assignments.interfaces, [])) > 0 && contains(local.sites, device.fabric_site_name) }
 
   fabric_id = try(catalystcenter_fabric_zone.fabric_zone[each.value.fabric_zone_name].id, catalystcenter_fabric_site.fabric_site[each.value.fabric_site_name].id, null)
   network_device_id = coalesce(
