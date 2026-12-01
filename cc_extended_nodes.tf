@@ -114,6 +114,15 @@ locals {
     for d in try(local.catalyst_center.inventory.devices, []) : d.name => d
     if contains(local.extended_node_names, d.name)
     && strcontains(try(d.state, ""), "PROVISION")
+    && contains(local.sites, local.extended_node_site_names[d.name])
+  }
+
+  # Fabric zone of each extended node, like its port assignments (cc_fabric.tf):
+  # a node placed under a fabric zone belongs to the zone's fabric, otherwise to
+  # the fabric site's.
+  extended_node_zone_names = {
+    for fd in local.fabric_devices_flat : fd.name => fd.fabric_zone_name
+    if contains(local.extended_node_names, fd.name)
   }
 }
 
@@ -130,7 +139,11 @@ resource "catalystcenter_fabric_extended_node" "extended_node" {
   for_each = local.extended_nodes_to_manage
 
   network_device_id = lookup(local.extended_node_aliases, each.key, null)
-  fabric_id         = try(catalystcenter_fabric_site.fabric_site[local.extended_node_site_names[each.key]].id, null)
+  fabric_id = try(
+    catalystcenter_fabric_zone.fabric_zone[local.extended_node_zone_names[each.key]].id,
+    catalystcenter_fabric_site.fabric_site[local.extended_node_site_names[each.key]].id,
+    null
+  )
 
   lifecycle {
     precondition {
