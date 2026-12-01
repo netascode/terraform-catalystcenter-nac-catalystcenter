@@ -146,9 +146,11 @@ locals {
   }
 
   # Planned access points that are not defined on the floor in the data model,
-  # such as those imported with a map archive, are referenced by name per floor.
+  # such as those imported with a map archive, are referenced by name. Each
+  # binding is a separate resource so that removing one destroys it, which
+  # unassigns the access point before `access_points_to_site` assigns it again.
   imported_planned_access_point_bindings = {
-    for key, b in local.planned_access_point_bindings : b.floor => b...
+    for key, b in local.planned_access_point_bindings : key => b
     if !contains(keys(local.floor_planned_access_points), key)
   }
 
@@ -191,13 +193,15 @@ check "planned_access_point_name_validation" {
 resource "catalystcenter_assign_planned_access_points" "planned_access_points" {
   for_each = local.imported_planned_access_point_bindings
 
-  floor_id = var.use_bulk_api ? coalesce(try(local.site_id_list_bulk[each.key], null), local.data_source_created_sites_list[each.key]) : catalystcenter_floor.floor[each.key].id
-  assignments = [for b in each.value : {
-    planned_access_point_name = b.planned_access_point
-    access_point_id           = b.access_point_id
+  floor_id = var.use_bulk_api ? coalesce(try(local.site_id_list_bulk[each.value.floor], null), local.data_source_created_sites_list[each.value.floor]) : catalystcenter_floor.floor[each.value.floor].id
+  assignments = [{
+    planned_access_point_name = each.value.planned_access_point
+    access_point_id           = each.value.access_point_id
   }]
 
-  depends_on = [catalystcenter_floor.floor, catalystcenter_floors.bulk_floors, catalystcenter_map_archive_import.map_archive]
+  # An access point that is still assigned to the floor is not moved to the
+  # planned position, so it leaves `access_points_to_site` first.
+  depends_on = [catalystcenter_floor.floor, catalystcenter_floors.bulk_floors, catalystcenter_map_archive_import.map_archive, catalystcenter_assign_device_to_site.access_points_to_site]
 }
 
 resource "catalystcenter_assign_device_to_site" "access_points_to_site" {

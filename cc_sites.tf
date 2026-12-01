@@ -404,7 +404,9 @@ resource "catalystcenter_planned_access_point_position" "planned_ap" {
     antenna_elevation = try(radio.antenna_elevation, null)
   }]
 
-  depends_on = [catalystcenter_floor.floor, catalystcenter_floors.bulk_floors, catalystcenter_floor_image.floor_image, catalystcenter_map_archive_import.map_archive]
+  # An access point that is still assigned to the floor is not moved to the
+  # planned position, so it leaves `access_points_to_site` first.
+  depends_on = [catalystcenter_floor.floor, catalystcenter_floors.bulk_floors, catalystcenter_floor_image.floor_image, catalystcenter_map_archive_import.map_archive, catalystcenter_assign_device_to_site.access_points_to_site]
 }
 
 resource "catalystcenter_map_archive_import" "map_archive" {
