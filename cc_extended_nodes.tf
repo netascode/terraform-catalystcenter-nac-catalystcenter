@@ -103,6 +103,13 @@ locals {
   ]...)
 
   # Inventory devices of an extended node that are asked to be provisioned.
+  # Extended nodes set to ASSIGN. Not allowed: moving a provisioned node to ASSIGN
+  # would drop it from the resource keys and plan its removal from the fabric.
+  extended_nodes_assign = [
+    for d in try(local.catalyst_center.inventory.devices, []) : d.name
+    if contains(local.extended_node_names, d.name) && try(d.state, "") == "ASSIGN"
+  ]
+
   extended_nodes_to_manage = {
     for d in try(local.catalyst_center.inventory.devices, []) : d.name => d
     if contains(local.extended_node_names, d.name)
@@ -133,4 +140,16 @@ resource "catalystcenter_fabric_extended_node" "extended_node" {
   }
 
   depends_on = [catalystcenter_provision_device.provision_device, catalystcenter_provision_devices.provision_devices]
+}
+
+# Fails the plan before any destroy is planned. Catalyst Center onboards an
+# extended node into the fabric itself, so there is nothing to assign, and the
+# ASSIGN state would otherwise unprovision a provisioned node.
+resource "terraform_data" "extended_node_assign_validation" {
+  lifecycle {
+    precondition {
+      condition     = length(local.extended_nodes_assign) == 0
+      error_message = "The state ASSIGN is not allowed for the extended nodes: ${join(", ", local.extended_nodes_assign)}. Catalyst Center onboards an extended node into the fabric itself. Use INIT, PROVISION or REPROVISION. Moving a provisioned node to ASSIGN would remove it from the fabric and delete it from inventory."
+    }
+  }
 }
