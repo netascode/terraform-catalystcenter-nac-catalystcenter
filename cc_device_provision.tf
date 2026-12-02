@@ -337,7 +337,7 @@ resource "catalystcenter_device_role" "role" {
 
   lifecycle {
     precondition {
-      condition     = !contains(local.extended_node_names, each.key) || lookup(local.device_name_to_id, each.key, null) != null
+      condition     = !contains(local.extended_node_names, each.key) || lookup(local.extended_node_aliases, each.key, null) != null
       error_message = "The extended node ${each.key} is not in Catalyst Center inventory (looked up by serial number). Wait for its onboarding to complete, or set its state to INIT."
     }
   }
@@ -354,7 +354,7 @@ resource "catalystcenter_provision_device" "provision_device" {
 
   lifecycle {
     precondition {
-      condition     = !contains(local.extended_node_names, each.key) || lookup(local.device_name_to_id, each.key, null) != null
+      condition     = !contains(local.extended_node_names, each.key) || lookup(local.extended_node_aliases, each.key, null) != null
       error_message = "The extended node ${each.key} is not in Catalyst Center inventory (looked up by serial number). Wait for its onboarding to complete, or set its state to INIT."
     }
   }

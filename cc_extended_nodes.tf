@@ -35,8 +35,9 @@
 # an extended node is aliased to the inventory ID resolved from its serial number
 # and added to `device_name_to_id` (cc_fabric.tf). Device role, provisioning and
 # port assignments then find the node through their existing name lookup. The
-# alias never overrides a real hostname, and is limited to extended nodes so that
-# no other device changes how it resolves.
+# alias wins over a real hostname (a device that happens to carry the same name
+# must not take the node's place), and is limited to extended nodes so that no
+# other device changes how it resolves.
 #
 # The `EXTENDED_NODE` (or `POLICY_EXTENDED_NODE`) fabric device is never sent to
 # the fabric devices API: it cannot be created there. Catalyst Center adds the
