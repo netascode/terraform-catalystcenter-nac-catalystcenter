@@ -72,6 +72,7 @@ locals {
       device_ip     = try(d.device_ip, null)
       serial_number = try(d.serial_number, null)
     }... if(strcontains(d.state, "PROVISION") || d.state == "ASSIGN") && contains(local.sites, try(d.site, "NONE")) && try(d.type, null) == "AccessPoint"
+    && try(local.planned_access_point_bindings["${try(d.site, "")}/${try(d.planned_access_point, "")}"].name, null) != d.name
     && (
       lookup(local.device_serial_to_id, try(d.serial_number, ""), null) != null ||
       lookup(local.device_name_to_id, d.name, null) != null ||
@@ -100,6 +101,107 @@ check "access_point_discovery_validation" {
     condition     = length(local.missing_access_points) == 0
     error_message = local.missing_access_points_error
   }
+}
+
+locals {
+  # Access points bound to a planned access point on their floor with
+  # `planned_access_point`, keyed by "<floor>/<planned access point name>" like
+  # `floor_planned_access_points` in cc_sites.tf. The assignment moves the access
+  # point to the planned position and assigns it to the floor, so the bound access
+  # points are left out of `access_points_to_site`: an access point that is
+  # already assigned to the floor leaves a stray planned access point behind.
+  planned_access_point_binding_groups = {
+    for d in try(local.catalyst_center.inventory.devices, []) :
+    "${d.site}/${d.planned_access_point}" => {
+      name                 = d.name
+      floor                = d.site
+      planned_access_point = d.planned_access_point
+      access_point_id = coalesce(
+        lookup(local.device_serial_to_id, try(d.serial_number, ""), null),
+        lookup(local.device_name_to_id, d.name, null),
+        lookup(local.device_name_to_id, try(d.fqdn_name, ""), null),
+        lookup(local.device_ip_to_id, try(d.device_ip, ""), null)
+      )
+    }...
+    if(strcontains(d.state, "PROVISION") || d.state == "ASSIGN") && contains(local.sites, try(d.site, "NONE")) && try(d.type, null) == "AccessPoint"
+    && try(d.planned_access_point, null) != null
+    && contains([for f in local.flat_floors : "${f.parent_name}/${f.name}"], d.site)
+    && (
+      lookup(local.device_serial_to_id, try(d.serial_number, ""), null) != null ||
+      lookup(local.device_name_to_id, d.name, null) != null ||
+      lookup(local.device_name_to_id, try(d.fqdn_name, ""), null) != null ||
+      lookup(local.device_ip_to_id, try(d.device_ip, ""), null) != null
+    )
+  }
+
+  # A planned access point takes one access point; when several claim it, the
+  # first one in the data model is placed and the others are assigned to the
+  # floor without a position.
+  planned_access_point_bindings = {
+    for key, group in local.planned_access_point_binding_groups : key => group[0]
+  }
+
+  planned_access_point_duplicate_bindings = {
+    for key, group in local.planned_access_point_binding_groups : key => [for b in group : b.name] if length(group) > 1
+  }
+
+  # Planned access points that are not defined on the floor in the data model,
+  # such as those imported with a map archive, are referenced by name. Each
+  # binding is a separate resource so that removing one destroys it, which
+  # unassigns the access point before `access_points_to_site` assigns it again.
+  imported_planned_access_point_bindings = {
+    for key, b in local.planned_access_point_bindings : key => b
+    if !contains(keys(local.floor_planned_access_points), key)
+  }
+
+  planned_access_point_bindings_not_on_floor = [
+    for d in try(local.catalyst_center.inventory.devices, []) : d
+    if try(d.type, null) == "AccessPoint" && try(d.planned_access_point, null) != null
+    && !contains([for f in local.flat_floors : "${f.parent_name}/${f.name}"], try(d.site, "NONE"))
+  ]
+
+  # Bindings to a name that the floor's `planned_access_points` does not define
+  # are still sent by name, as the planned access point may exist outside the data model.
+  planned_access_point_bindings_undefined = [
+    for key, b in local.planned_access_point_bindings : b
+    if !contains(keys(local.floor_planned_access_points), key)
+    && contains([for k, ap in local.floor_planned_access_points : ap.floor_key], b.floor)
+  ]
+}
+
+check "planned_access_point_binding_validation" {
+  assert {
+    condition     = length(local.planned_access_point_bindings_not_on_floor) == 0
+    error_message = "❌ The following access points set `planned_access_point` but their `site` is not a floor:\n\n${join("\n", [for d in local.planned_access_point_bindings_not_on_floor : "  • ${d.name} (Site: ${try(d.site, "N/A")})"])}\n\nAction required: Set `site` to the floor that holds the planned access point."
+  }
+}
+
+check "planned_access_point_duplicate_binding_validation" {
+  assert {
+    condition     = length(local.planned_access_point_duplicate_bindings) == 0
+    error_message = "❌ The following planned access points are set as `planned_access_point` on more than one access point; only the first access point is placed at the planned access point, the others are assigned to the floor without a position:\n\n${join("\n", [for key, names in local.planned_access_point_duplicate_bindings : "  • ${key}: ${join(", ", names)}"])}\n\nAction required: Set each planned access point on one access point only."
+  }
+}
+
+check "planned_access_point_name_validation" {
+  assert {
+    condition     = length(local.planned_access_point_bindings_undefined) == 0
+    error_message = "❌ The following access points set `planned_access_point` to a name that is not in `planned_access_points` of their floor:\n\n${join("\n", [for b in local.planned_access_point_bindings_undefined : "  • ${b.name}: ${b.planned_access_point} (Floor: ${b.floor})"])}\n\nThe assignment fails at apply unless Catalyst Center has a planned access point with this name on the floor.\n\nAction required: Set `planned_access_point` to the name of a planned access point defined on the floor."
+  }
+}
+
+resource "catalystcenter_assign_planned_access_points" "planned_access_points" {
+  for_each = local.imported_planned_access_point_bindings
+
+  floor_id = var.use_bulk_api ? coalesce(try(local.site_id_list_bulk[each.value.floor], null), local.data_source_created_sites_list[each.value.floor]) : catalystcenter_floor.floor[each.value.floor].id
+  assignments = [{
+    planned_access_point_name = each.value.planned_access_point
+    access_point_id           = each.value.access_point_id
+  }]
+
+  # An access point that is still assigned to the floor is not moved to the
+  # planned position, so it leaves `access_points_to_site` first.
+  depends_on = [catalystcenter_floor.floor, catalystcenter_floors.bulk_floors, catalystcenter_map_archive_import.map_archive, catalystcenter_assign_device_to_site.access_points_to_site]
 }
 
 resource "catalystcenter_assign_device_to_site" "access_points_to_site" {
@@ -152,7 +254,7 @@ resource "catalystcenter_provision_access_points" "access_points" {
   rf_profile_name = try(each.value[0].rf_profile)
   site_id         = try(var.use_bulk_api ? coalesce(local.site_id_list_bulk[each.key], local.data_source_created_sites_list[each.key]) : local.site_id_list[each.key], null)
 
-  depends_on = [catalystcenter_assign_device_to_site.access_points_to_site]
+  depends_on = [catalystcenter_assign_device_to_site.access_points_to_site, catalystcenter_planned_access_point_position.planned_ap, catalystcenter_assign_planned_access_points.planned_access_points]
 }
 
 # ---------------------------------------------------------------------------

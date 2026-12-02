@@ -6,11 +6,13 @@
 - Add `map_archive_path` to `sites.areas` to import a map archive (floor images, walls and planned APs) for the area. Requires provider `~> 0.6.9`
 - Add `deploy_order` support for composite templates in `template_device_association`
 - Add support for extended nodes and policy extended nodes. Requires provider `~> 0.6.10`
+- Add `planned_access_point` to `inventory.devices` to assign access points to planned APs. Requires provider `~> 0.6.10`
 
 **Bug Fixes:**
 - Fix `interfaces_range` for two-part interface names such as `GigabitEthernet1/5-1/6`
 - Fix top-level `fabric_devices[].port_assignments.interfaces` failing the plan without `authenticate_template_name`
 - Fix wireless controller provisioning not configuring interfaces and VLANs on the controller; set them with `inventory.devices[].interfaces`
+- Fix "Duplicate object key" error when inventory devices share a short name (text before the first dot), such as default AP names
 
 ## 0.6.0
 
