@@ -89,20 +89,29 @@ locals {
     }
   ]...)
 
+  # Serial number -> inventory ID, one entry per serial. A stack is reported as a
+  # comma-separated list ("FOC1, FOC2"), so each member serial resolves to the
+  # stack's inventory ID.
+  extended_node_serial_to_id = merge([
+    for device in coalesce(data.catalystcenter_network_devices.all_devices.devices, []) : {
+      for serial in split(",", try(device.serial_number, "") == null ? "" : try(device.serial_number, "")) :
+      trimspace(serial) => device.id if trimspace(serial) != ""
+    }
+  ]...)
+
   # Data-model name (and FQDN, when set) -> inventory ID, by serial number. The
   # explicit null tests matter: a serial number missing from inventory must drop
   # the entry, not produce a null value that `coalesce` would trip over.
   extended_node_aliases = merge([
     for d in try(local.catalyst_center.inventory.devices, []) : merge(
-      { (d.name) = local.device_serial_to_id[trimspace(d.serial_number)] },
-      try(d.fqdn_name, null) != null ? { (d.fqdn_name) = local.device_serial_to_id[trimspace(d.serial_number)] } : {}
+      { (d.name) = local.extended_node_serial_to_id[trimspace(d.serial_number)] },
+      try(d.fqdn_name, null) != null ? { (d.fqdn_name) = local.extended_node_serial_to_id[trimspace(d.serial_number)] } : {}
     )
     if contains(local.extended_node_names, d.name)
     && try(d.serial_number, null) != null
-    && lookup(local.device_serial_to_id, trimspace(d.serial_number), null) != null
+    && lookup(local.extended_node_serial_to_id, trimspace(d.serial_number), null) != null
   ]...)
 
-  # Inventory devices of an extended node that are asked to be provisioned.
   # Extended nodes set to ASSIGN. Not allowed: moving a provisioned node to ASSIGN
   # would drop it from the resource keys and plan its removal from the fabric.
   extended_nodes_assign = [
@@ -110,6 +119,7 @@ locals {
     if contains(local.extended_node_names, d.name) && try(d.state, "") == "ASSIGN"
   ]
 
+  # Inventory devices of an extended node that are asked to be provisioned.
   extended_nodes_to_manage = {
     for d in try(local.catalyst_center.inventory.devices, []) : d.name => d
     if contains(local.extended_node_names, d.name)

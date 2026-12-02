@@ -202,10 +202,12 @@ locals {
     )
   }
 
-  # Hostnames win over the extended node aliases (cc_extended_nodes.tf).
+  # The extended node aliases (cc_extended_nodes.tf) win over hostnames: an
+  # extended node is identified by its serial number, so a device that happens to
+  # carry the same hostname must not take its place.
   device_name_to_id = try(merge(
-    local.extended_node_aliases,
-    { for device in data.catalystcenter_network_devices.all_devices.devices : device.hostname => device.id }
+    { for device in data.catalystcenter_network_devices.all_devices.devices : device.hostname => device.id },
+    local.extended_node_aliases
   ), {})
 
   device_name_to_ip = try(merge(
