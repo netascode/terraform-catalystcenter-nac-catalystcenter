@@ -108,6 +108,7 @@ locals {
       fqdn_name = try(d.fqdn_name, d.name)
       device_ip = try(d.device_ip, null)
     }... if d.state == "ASSIGN" && contains(local.sites, try(d.site, "NONE")) && try(d.type, null) != "AccessPoint"
+    && !contains(local.extended_node_names, d.name)
     && (
       lookup(local.device_name_to_id, d.name, null) != null ||
       lookup(local.device_name_to_id, try(d.fqdn_name, ""), null) != null ||
@@ -138,6 +139,7 @@ locals {
     for device in try(local.catalyst_center.inventory.devices, []) :
     device
     if(strcontains(device.state, "PROVISION") || device.state == "ASSIGN")
+    && !contains(local.extended_node_names, device.name)
     && try(device.type, null) != "AccessPoint"
     && lookup(local.device_name_to_id, device.name, null) == null
     && lookup(local.device_name_to_id, try(device.fqdn_name, ""), null) == null
@@ -314,7 +316,9 @@ resource "catalystcenter_device_role" "role" {
     if(strcontains(device.state, "PROVISION") || device.state == "ASSIGN")
     && contains(local.sites, try(device.site, "NONE"))
     && try(device.type, null) != "AccessPoint"
+    && !(device.state == "ASSIGN" && contains(local.extended_node_names, device.name))
     && (
+      contains(local.extended_node_names, device.name) ||
       lookup(local.device_name_to_id, device.name, null) != null ||
       lookup(local.device_name_to_id, try(device.fqdn_name, ""), null) != null ||
       lookup(local.device_ip_to_id, try(device.device_ip, ""), null) != null
@@ -330,6 +334,13 @@ resource "catalystcenter_device_role" "role" {
   role_source = try(each.value.role_source, local.defaults.catalyst_center.inventory.devices.role_source, null)
 
   depends_on = [data.catalystcenter_network_devices.all_devices, catalystcenter_floor.floor, catalystcenter_building.building, catalystcenter_area.area_0, catalystcenter_area.area_1, catalystcenter_area.area_2, catalystcenter_area.area_3, catalystcenter_area.area_4, catalystcenter_area.area_5, catalystcenter_area.area_6, catalystcenter_area.area_7, catalystcenter_area.area_8, catalystcenter_area.area_9, catalystcenter_area.area_10, data.catalystcenter_sites.created_sites]
+
+  lifecycle {
+    precondition {
+      condition     = !contains(local.extended_node_names, each.key) || lookup(local.extended_node_aliases, each.key, null) != null
+      error_message = "The extended node ${each.key} is not in Catalyst Center inventory (looked up by serial number). Wait for its onboarding to complete, or set its state to INIT."
+    }
+  }
 }
 
 resource "catalystcenter_provision_device" "provision_device" {
@@ -340,6 +351,13 @@ resource "catalystcenter_provision_device" "provision_device" {
   reprovision       = try(each.value.state, null) == "REPROVISION" ? true : false
   clean_up_config   = try(each.value.clean_up_config, local.defaults.catalyst_center.inventory.devices.clean_up_config, null)
   depends_on        = [catalystcenter_device_role.role, catalystcenter_assign_device_to_site.devices_to_site]
+
+  lifecycle {
+    precondition {
+      condition     = !contains(local.extended_node_names, each.key) || lookup(local.extended_node_aliases, each.key, null) != null
+      error_message = "The extended node ${each.key} is not in Catalyst Center inventory (looked up by serial number). Wait for its onboarding to complete, or set its state to INIT."
+    }
+  }
 }
 
 resource "catalystcenter_provision_devices" "provision_devices" {

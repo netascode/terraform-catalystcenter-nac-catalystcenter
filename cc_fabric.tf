@@ -202,9 +202,13 @@ locals {
     )
   }
 
-  device_name_to_id = try({
-    for device in data.catalystcenter_network_devices.all_devices.devices : device.hostname => device.id
-  }, {})
+  # The extended node aliases (cc_extended_nodes.tf) win over hostnames: an
+  # extended node is identified by its serial number, so a device that happens to
+  # carry the same hostname must not take its place.
+  device_name_to_id = try(merge(
+    { for device in data.catalystcenter_network_devices.all_devices.devices : device.hostname => device.id },
+    local.extended_node_aliases
+  ), {})
 
   device_name_to_ip = try(merge(
     {
@@ -752,6 +756,7 @@ locals {
     for fd in local.fabric_devices_flat : fd.name => fd
     if strcontains(try(fd.state, ""), "PROVISION")
     && try(fd.fabric_roles, null) != null
+    && !anytrue([for role in try(fd.fabric_roles, []) : contains(local.extended_node_roles, role)])
     && contains(local.sites, fd.fabric_site_name)
   }
 
@@ -1160,7 +1165,7 @@ locals {
             tonumber(regex("([0-9]+)$", split("-", assignment.interfaces_range)[0])[0]),
             tonumber(regex("([0-9]+)$", split("-", assignment.interfaces_range)[1])[0]) + 1
             ) : {
-            interface_name             = format("%s/%s", regex("(^[A-Za-z]+[0-9]+/[0-9]+)", split("-", assignment.interfaces_range)[0])[0], z)
+            interface_name             = format("%s/%s", regex("^(.*)/[0-9]+$", split("-", assignment.interfaces_range)[0])[0], z)
             connected_device_type      = try(assignment.connected_device_type, null)
             data_vlan_name             = try(assignment.data_vlan_name, null)
             security_group_name        = try(assignment.security_group_name, null)
@@ -1199,7 +1204,7 @@ locals {
 }
 
 resource "catalystcenter_fabric_port_assignments" "port_assignments" {
-  for_each = { for device in local.fabric_devices_flat : device.name => device if(strcontains(try(device.state, ""), "PROVISION")) && try(contains(device.fabric_roles, "EDGE_NODE"), false) && length(try(device.port_assignments.interfaces, [])) > 0 && contains(local.sites, device.fabric_site_name) }
+  for_each = { for device in local.fabric_devices_flat : device.name => device if(strcontains(try(device.state, ""), "PROVISION")) && (try(contains(device.fabric_roles, "EDGE_NODE"), false) || contains(keys(local.extended_nodes_to_manage), device.name)) && length(try(device.port_assignments.interfaces, [])) > 0 && contains(local.sites, device.fabric_site_name) }
 
   fabric_id = try(catalystcenter_fabric_zone.fabric_zone[each.value.fabric_zone_name].id, catalystcenter_fabric_site.fabric_site[each.value.fabric_site_name].id, null)
   network_device_id = coalesce(
@@ -1209,7 +1214,7 @@ resource "catalystcenter_fabric_port_assignments" "port_assignments" {
   )
   port_assignments = try(local.device_port_assignments[each.key], null)
 
-  depends_on = [catalystcenter_fabric_device.edge_device, catalystcenter_fabric_device.border_device, catalystcenter_fabric_devices.fabric_devices, catalystcenter_fabric_devices.fabric_devices_zone, catalystcenter_provision_devices.provision_devices, catalystcenter_provision_device.provision_device, catalystcenter_anycast_gateway.anycast_gateway, catalystcenter_anycast_gateway.anycast_gateway_zone, catalystcenter_anycast_gateway.anycast_gateway_anchoring, catalystcenter_anycast_gateways.anycast_gateways, catalystcenter_anycast_gateways.anycast_gateways_anchoring, catalystcenter_anycast_gateways.anycast_gateways_zone]
+  depends_on = [catalystcenter_fabric_extended_node.extended_node, catalystcenter_fabric_device.edge_device, catalystcenter_fabric_device.border_device, catalystcenter_fabric_devices.fabric_devices, catalystcenter_fabric_devices.fabric_devices_zone, catalystcenter_provision_devices.provision_devices, catalystcenter_provision_device.provision_device, catalystcenter_anycast_gateway.anycast_gateway, catalystcenter_anycast_gateway.anycast_gateway_zone, catalystcenter_anycast_gateway.anycast_gateway_anchoring, catalystcenter_anycast_gateways.anycast_gateways, catalystcenter_anycast_gateways.anycast_gateways_anchoring, catalystcenter_anycast_gateways.anycast_gateways_zone]
 }
 
 
