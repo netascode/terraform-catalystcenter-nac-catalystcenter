@@ -1,13 +1,17 @@
-## 1.0.0 (unreleased)
+## 1.0.1 (unreleased)
+
+**New Features:**
+- Add `dayn_templates` and `onboarding_templates` to `design.network_profiles.wireless`
+
+## 1.0.0
 
 **New Features:**
 - Add `variables` input to render YAML files with Terraform template syntax
-- Add `skip_unreachable_targets` to `cli_templates.projects` templates and `template_device_association.templates` to deploy to the reachable devices when a device is unreachable. Requires provider `~> 0.6.8`
-- Add `map_archive_path` to `sites.areas` to import a map archive (floor images, walls and planned APs) for the area. Requires provider `~> 0.6.9`
+- Add `skip_unreachable_targets` to `cli_templates.projects` templates and `template_device_association.templates` to deploy to the reachable devices when a device is unreachable
+- Add `map_archive_path` to `sites.areas` to import a map archive (floor images, walls and planned APs) for the area
 - Add `deploy_order` support for composite templates in `template_device_association`
-- Add support for extended nodes and policy extended nodes. Requires provider `~> 0.6.10`
-- Add `planned_access_point` to `inventory.devices` to assign access points to planned APs. Requires provider `~> 0.6.10`
-- Add `dayn_templates` and `onboarding_templates` to `design.network_profiles.wireless` to attach CLI templates to wireless network profiles, so a template deployed to a wireless controller is part of its profile. Requires the provider release with `catalystcenter_template_network_profile_assignments`
+- Add support for extended nodes and policy extended nodes
+- Add `planned_access_point` to `inventory.devices` to assign access points to planned APs
 
 **Bug Fixes:**
 - Fix `interfaces_range` for two-part interface names such as `GigabitEthernet1/5-1/6`
