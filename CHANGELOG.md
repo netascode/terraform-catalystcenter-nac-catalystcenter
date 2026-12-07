@@ -1,3 +1,8 @@
+## 1.0.1 (unreleased)
+
+**Bug Fixes:**
+- Fix a site credential assignment with an undefined credential name silently assigning the credential of `Global`; the plan now fails with the undefined names
+
 ## 1.0.0
 
 **New Features:**

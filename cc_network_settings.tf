@@ -205,16 +205,41 @@ data "catalystcenter_credentials_snmpv3" "multi_state_non_global_credentials" {
   description = each.value
 }
 
+locals {
+  credential_assignment_types = {
+    cli          = "cli_credentials"
+    https_read   = "https_read_credentials"
+    https_write  = "https_write_credentials"
+    snmpv2_read  = "snmpv2_read_credentials"
+    snmpv2_write = "snmpv2_write_credentials"
+    snmpv3       = "snmpv3_credentials"
+  }
+  # Site states resolve names with the multi_state_non_global_credentials data sources, which fail on unknown names.
+  undefined_site_credentials = {
+    for site, creds in try(local.sites_to_creds_map, {}) : site => [
+      for type, key in local.credential_assignment_types : "${key}: ${creds[type]}"
+      if creds[type] != null && !contains([for cred in try(local.global_device_credentials[key], []) : try(cred.name, null)], creds[type])
+    ] if var.manage_global_settings || length(var.managed_sites) == 0
+  }
+}
+
 resource "catalystcenter_assign_credentials" "assign_credentials" {
   for_each = { for k, v in try(local.sites_to_creds_map, {}) : k => v if(v.cli != null || v.snmpv3 != null || v.https_read != null || v.https_write != null || v.snmpv2_read != null || v.snmpv2_write != null) && contains(local.sites, k) && k != "Global" }
 
   site_id          = try(var.use_bulk_api ? coalesce(local.site_id_list_bulk[each.key], local.data_source_created_sites_list[each.key]) : local.site_id_list[each.key], local.data_source_site_list[each.key], null)
-  cli_id           = each.value.cli != null ? try(catalystcenter_credentials_cli.cli_credentials[each.value.cli].id, data.catalystcenter_credentials_cli.multi_state_non_global_credentials[each.value.cli].id, data.catalystcenter_assign_credentials.global_assign_credentials.cli_id) : null
-  https_read_id    = each.value.https_read != null ? try(catalystcenter_credentials_https_read.https_read_credentials[each.value.https_read].id, data.catalystcenter_credentials_https_read.multi_state_non_global_credentials[each.value.https_read].id, data.catalystcenter_assign_credentials.global_assign_credentials.https_read_id) : null
-  https_write_id   = each.value.https_write != null ? try(catalystcenter_credentials_https_write.https_write_credentials[each.value.https_write].id, data.catalystcenter_credentials_https_write.multi_state_non_global_credentials[each.value.https_write].id, data.catalystcenter_assign_credentials.global_assign_credentials.https_write_id) : null
-  snmp_v2_read_id  = each.value.snmpv2_read != null ? try(catalystcenter_credentials_snmpv2_read.snmpv2_read_credentials[each.value.snmpv2_read].id, data.catalystcenter_credentials_snmpv2_read.multi_state_non_global_credentials[each.value.snmpv2_read].id, data.catalystcenter_assign_credentials.global_assign_credentials.snmp_v2_read_id) : null
-  snmp_v2_write_id = each.value.snmpv2_write != null ? try(catalystcenter_credentials_snmpv2_write.snmpv2_write_credentials[each.value.snmpv2_write].id, data.catalystcenter_credentials_snmpv2_write.multi_state_non_global_credentials[each.value.snmpv2_write].id, data.catalystcenter_assign_credentials.global_assign_credentials.snmp_v2_write_id) : null
-  snmp_v3_id       = each.value.snmpv3 != null ? try(catalystcenter_credentials_snmpv3.snmpv3_credentials[each.value.snmpv3].id, data.catalystcenter_credentials_snmpv3.multi_state_non_global_credentials[each.value.snmpv3].id, data.catalystcenter_assign_credentials.global_assign_credentials.snmp_v3_id) : null
+  cli_id           = each.value.cli != null ? try(catalystcenter_credentials_cli.cli_credentials[each.value.cli].id, data.catalystcenter_credentials_cli.multi_state_non_global_credentials[each.value.cli].id) : null
+  https_read_id    = each.value.https_read != null ? try(catalystcenter_credentials_https_read.https_read_credentials[each.value.https_read].id, data.catalystcenter_credentials_https_read.multi_state_non_global_credentials[each.value.https_read].id) : null
+  https_write_id   = each.value.https_write != null ? try(catalystcenter_credentials_https_write.https_write_credentials[each.value.https_write].id, data.catalystcenter_credentials_https_write.multi_state_non_global_credentials[each.value.https_write].id) : null
+  snmp_v2_read_id  = each.value.snmpv2_read != null ? try(catalystcenter_credentials_snmpv2_read.snmpv2_read_credentials[each.value.snmpv2_read].id, data.catalystcenter_credentials_snmpv2_read.multi_state_non_global_credentials[each.value.snmpv2_read].id) : null
+  snmp_v2_write_id = each.value.snmpv2_write != null ? try(catalystcenter_credentials_snmpv2_write.snmpv2_write_credentials[each.value.snmpv2_write].id, data.catalystcenter_credentials_snmpv2_write.multi_state_non_global_credentials[each.value.snmpv2_write].id) : null
+  snmp_v3_id       = each.value.snmpv3 != null ? try(catalystcenter_credentials_snmpv3.snmpv3_credentials[each.value.snmpv3].id, data.catalystcenter_credentials_snmpv3.multi_state_non_global_credentials[each.value.snmpv3].id) : null
+
+  lifecycle {
+    precondition {
+      condition     = length(try(local.undefined_site_credentials[each.key], [])) == 0
+      error_message = "Site ${each.key} assigns credentials that are not defined under sites.global.network_settings.device_credentials: ${join(", ", try(local.undefined_site_credentials[each.key], []))}"
+    }
+  }
 
   depends_on = [catalystcenter_floor.floor, catalystcenter_building.building, catalystcenter_area.area_0, catalystcenter_area.area_1, catalystcenter_area.area_2, catalystcenter_area.area_3, catalystcenter_area.area_4, catalystcenter_area.area_5, catalystcenter_area.area_6, catalystcenter_area.area_7, catalystcenter_area.area_8, catalystcenter_area.area_9, catalystcenter_area.area_10, data.catalystcenter_sites.created_sites]
 }
@@ -234,11 +259,13 @@ resource "catalystcenter_assign_credentials" "global_assign_credentials" {
     local.defaults.catalyst_center.network_settings.device_credentials.preserve_unmanaged_global,
     true,
   )
-}
 
-data "catalystcenter_assign_credentials" "global_assign_credentials" {
-  id      = try(data.catalystcenter_site.global.id, null)
-  site_id = try(data.catalystcenter_site.global.id, null)
+  lifecycle {
+    precondition {
+      condition     = length(try(local.undefined_site_credentials[each.key], [])) == 0
+      error_message = "Site ${each.key} assigns credentials that are not defined under sites.global.network_settings.device_credentials: ${join(", ", try(local.undefined_site_credentials[each.key], []))}"
+    }
+  }
 }
 
 # Network Settings
