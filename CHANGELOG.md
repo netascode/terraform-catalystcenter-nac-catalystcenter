@@ -1,3 +1,8 @@
+## 1.0.1 (unreleased)
+
+**New Features:**
+- Add `dayn_templates` and `onboarding_templates` to `design.network_profiles.wireless`
+
 ## 1.0.0
 
 **New Features:**
