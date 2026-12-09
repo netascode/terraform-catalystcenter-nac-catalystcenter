@@ -16,30 +16,36 @@ locals {
   sites_to_creds_map = merge(
     {
       "Global" = {
-        cli          = try(local.raw_catalyst_center.sites.global.cli_credentials, tostring(local.raw_catalyst_center.sites.global.network_settings.device_credentials.cli_credentials), null)
-        snmpv3       = try(local.raw_catalyst_center.sites.global.snmpv3_credentials, tostring(local.raw_catalyst_center.sites.global.network_settings.device_credentials.snmpv3_credentials), null)
-        snmpv2_read  = try(local.raw_catalyst_center.sites.global.snmpv2_read_credentials, tostring(local.raw_catalyst_center.sites.global.network_settings.device_credentials.snmpv2_read_credentials), null)
-        snmpv2_write = try(local.raw_catalyst_center.sites.global.snmpv2_write_credentials, tostring(local.raw_catalyst_center.sites.global.network_settings.device_credentials.snmpv2_write_credentials), null)
-        https_read   = try(local.raw_catalyst_center.sites.global.https_read_credentials, tostring(local.raw_catalyst_center.sites.global.network_settings.device_credentials.https_read_credentials), null)
-        https_write  = try(local.raw_catalyst_center.sites.global.https_write_credentials, tostring(local.raw_catalyst_center.sites.global.network_settings.device_credentials.https_write_credentials), null)
+        cli              = try(local.raw_catalyst_center.sites.global.cli_credentials, tostring(local.raw_catalyst_center.sites.global.network_settings.device_credentials.cli_credentials), null)
+        snmpv3           = try(local.raw_catalyst_center.sites.global.snmpv3_credentials, tostring(local.raw_catalyst_center.sites.global.network_settings.device_credentials.snmpv3_credentials), null)
+        snmpv2_read      = try(local.raw_catalyst_center.sites.global.snmpv2_read_credentials, tostring(local.raw_catalyst_center.sites.global.network_settings.device_credentials.snmpv2_read_credentials), null)
+        snmpv2_write     = try(local.raw_catalyst_center.sites.global.snmpv2_write_credentials, tostring(local.raw_catalyst_center.sites.global.network_settings.device_credentials.snmpv2_write_credentials), null)
+        https_read       = try(local.raw_catalyst_center.sites.global.https_read_credentials, tostring(local.raw_catalyst_center.sites.global.network_settings.device_credentials.https_read_credentials), null)
+        https_write      = try(local.raw_catalyst_center.sites.global.https_write_credentials, tostring(local.raw_catalyst_center.sites.global.network_settings.device_credentials.https_write_credentials), null)
+        sync             = try(local.raw_catalyst_center.sites.global.sync_device_credentials.enabled, null)
+        configure_device = try(local.raw_catalyst_center.sites.global.sync_device_credentials.configure_device, null)
       }
     },
     { for area in local._all_area_levels : area._self => area.credentials },
     { for building in local.flat_buildings : "${building.parent_name}/${building.name}" => {
-      cli          = try(building.cli_credentials, null)
-      snmpv3       = try(building.snmpv3_credentials, null)
-      snmpv2_read  = try(building.snmpv2_read_credentials, null)
-      snmpv2_write = try(building.snmpv2_write_credentials, null)
-      https_read   = try(building.https_read_credentials, null)
-      https_write  = try(building.https_write_credentials, null)
+      cli              = try(building.cli_credentials, null)
+      snmpv3           = try(building.snmpv3_credentials, null)
+      snmpv2_read      = try(building.snmpv2_read_credentials, null)
+      snmpv2_write     = try(building.snmpv2_write_credentials, null)
+      https_read       = try(building.https_read_credentials, null)
+      https_write      = try(building.https_write_credentials, null)
+      sync             = try(building.sync_device_credentials.enabled, null)
+      configure_device = try(building.sync_device_credentials.configure_device, null)
     } },
     { for floor in local.flat_floors : "${floor.parent_name}/${floor.name}" => {
-      cli          = try(floor.cli_credentials, null)
-      snmpv3       = try(floor.snmpv3_credentials, null)
-      snmpv2_read  = try(floor.snmpv2_read_credentials, null)
-      snmpv2_write = try(floor.snmpv2_write_credentials, null)
-      https_read   = try(floor.https_read_credentials, null)
-      https_write  = try(floor.https_write_credentials, null)
+      cli              = try(floor.cli_credentials, null)
+      snmpv3           = try(floor.snmpv3_credentials, null)
+      snmpv2_read      = try(floor.snmpv2_read_credentials, null)
+      snmpv2_write     = try(floor.snmpv2_write_credentials, null)
+      https_read       = try(floor.https_read_credentials, null)
+      https_write      = try(floor.https_write_credentials, null)
+      sync             = try(floor.sync_device_credentials.enabled, null)
+      configure_device = try(floor.sync_device_credentials.configure_device, null)
     } }
   )
 
@@ -205,8 +211,13 @@ data "catalystcenter_credentials_snmpv3" "multi_state_non_global_credentials" {
   description = each.value
 }
 
+locals {
+  site_credential_assignments   = { for k, v in try(local.sites_to_creds_map, {}) : k => v if(v.cli != null || v.snmpv3 != null || v.https_read != null || v.https_write != null || v.snmpv2_read != null || v.snmpv2_write != null) && contains(local.sites, k) && k != "Global" }
+  global_credential_assignments = { for k, v in try(local.sites_to_creds_map, {}) : k => v if(v.cli != null || v.snmpv3 != null || v.https_read != null || v.https_write != null || v.snmpv2_read != null || v.snmpv2_write != null) && ((var.manage_global_settings && k == "Global") || (!var.manage_global_settings && length(var.managed_sites) == 0)) && k == "Global" }
+}
+
 resource "catalystcenter_assign_credentials" "assign_credentials" {
-  for_each = { for k, v in try(local.sites_to_creds_map, {}) : k => v if(v.cli != null || v.snmpv3 != null || v.https_read != null || v.https_write != null || v.snmpv2_read != null || v.snmpv2_write != null) && contains(local.sites, k) && k != "Global" }
+  for_each = local.site_credential_assignments
 
   site_id          = try(var.use_bulk_api ? coalesce(local.site_id_list_bulk[each.key], local.data_source_created_sites_list[each.key]) : local.site_id_list[each.key], local.data_source_site_list[each.key], null)
   cli_id           = each.value.cli != null ? try(catalystcenter_credentials_cli.cli_credentials[each.value.cli].id, data.catalystcenter_credentials_cli.multi_state_non_global_credentials[each.value.cli].id, data.catalystcenter_assign_credentials.global_assign_credentials.cli_id) : null
@@ -220,7 +231,7 @@ resource "catalystcenter_assign_credentials" "assign_credentials" {
 }
 
 resource "catalystcenter_assign_credentials" "global_assign_credentials" {
-  for_each = { for k, v in try(local.sites_to_creds_map, {}) : k => v if(v.cli != null || v.snmpv3 != null || v.https_read != null || v.https_write != null || v.snmpv2_read != null || v.snmpv2_write != null) && ((var.manage_global_settings && k == "Global") || (!var.manage_global_settings && length(var.managed_sites) == 0)) && k == "Global" }
+  for_each = local.global_credential_assignments
 
   site_id          = try(data.catalystcenter_site.global.id, null)
   cli_id           = each.value.cli != null ? catalystcenter_credentials_cli.cli_credentials[each.value.cli].id : null
@@ -239,6 +250,70 @@ resource "catalystcenter_assign_credentials" "global_assign_credentials" {
 data "catalystcenter_assign_credentials" "global_assign_credentials" {
   id      = try(data.catalystcenter_site.global.id, null)
   site_id = try(data.catalystcenter_site.global.id, null)
+}
+
+locals {
+  # HTTPS credentials cannot be synced to devices.
+  sync_device_credential_types = {
+    cli          = "cli_credentials"
+    snmpv2_read  = "snmpv2_read_credentials"
+    snmpv2_write = "snmpv2_write_credentials"
+    snmpv3       = "snmpv3_credentials"
+  }
+  # Write-only secrets are represented by their _version key so they stay out of state.
+  sync_device_credential_secrets = ["password", "enable", "read_community", "write_community", "auth_password", "privacy_password"]
+
+  sync_device_credentials = merge({}, [
+    for site, creds in merge(local.site_credential_assignments, local.global_credential_assignments) : {
+      for type, definitions in local.sync_device_credential_types : "${site}/${type}" => {
+        site             = site
+        type             = type
+        configure_device = type == "cli" ? (creds.configure_device != null ? creds.configure_device : try(local.defaults.catalyst_center.sites.sync_device_credentials.configure_device, null)) : null
+        fingerprint = sha256(jsonencode([
+          for credential in try(local.global_device_credentials[definitions], []) : {
+            for key, value in credential : key => contains(local.sync_device_credential_secrets, key) && try(credential["${key}_version"], null) != null ? null : value
+          } if credential.name == creds[type]
+        ]))
+      }
+      if creds[type] != null && (creds.sync != null ? creds.sync : try(local.defaults.catalyst_center.sites.sync_device_credentials.enabled, null))
+    }
+  ]...)
+
+  assigned_credential_ids = merge(
+    { for k, v in catalystcenter_assign_credentials.assign_credentials : k => { site_id = v.site_id, cli = v.cli_id, snmpv2_read = v.snmp_v2_read_id, snmpv2_write = v.snmp_v2_write_id, snmpv3 = v.snmp_v3_id } },
+    { for k, v in catalystcenter_assign_credentials.global_assign_credentials : k => { site_id = v.site_id, cli = v.cli_id, snmpv2_read = v.snmp_v2_read_id, snmpv2_write = v.snmp_v2_write_id, snmpv3 = v.snmp_v3_id } },
+  )
+}
+
+# A changed secret keeps the credential ID, so the sync is re-run through this trigger.
+resource "terraform_data" "sync_device_credential_trigger" {
+  for_each = local.sync_device_credentials
+
+  input = each.value.fingerprint
+}
+
+resource "catalystcenter_sync_device_credential" "sync_device_credential" {
+  for_each = local.sync_device_credentials
+
+  site_id              = local.assigned_credential_ids[each.value.site].site_id
+  device_credential_id = local.assigned_credential_ids[each.value.site][each.value.type]
+  configure_device     = each.value.configure_device
+
+  lifecycle {
+    replace_triggered_by = [terraform_data.sync_device_credential_trigger[each.key]]
+  }
+
+  # The sync only reaches devices that are already assigned to the site.
+  depends_on = [
+    catalystcenter_assign_device_to_site.devices_to_site,
+    catalystcenter_assign_device_to_site.wireless_devices_to_site,
+    catalystcenter_assign_device_to_site.access_points_to_site,
+    catalystcenter_provision_device.provision_device,
+    catalystcenter_provision_devices.provision_devices,
+    catalystcenter_wireless_device_provision.wireless_controller,
+    catalystcenter_provision_access_points.access_points,
+    catalystcenter_pnp_device_claim_site.claim_device,
+  ]
 }
 
 # Network Settings
