@@ -1,7 +1,7 @@
 ## 1.0.1
 
 **Breaking Changes:**
-- APs identified by their Ethernet MAC address no longer resolve by management IP. For AP configurations that previously relied only on `device_ip`, add `serial_number` or ensure `name` / `fqdn_name` matches Catalyst Center inventory before upgrading
+- AP provisioning still prefers serial-number identification. The management-IP fallback is removed for APs identified by their Ethernet MAC address. Only configurations that previously resolved through that fallback need a matching `serial_number` or `name` / `fqdn_name`; APs already resolved by serial number or hostname / FQDN are unaffected
 
 **Bug Fixes:**
 - Exclude access points identified by their Ethernet MAC address from the device IP lookup to prevent `Duplicate object key` when stale and live AP inventory records share a management IP; retain serial-number lookup for APs
