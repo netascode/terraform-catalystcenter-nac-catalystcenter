@@ -1,0 +1,114 @@
+{# Internal derived records. Never expect public parent_name or flat sites. #}
+{% macro collect(nodes, kind, parent, result) -%}
+  {%- for node in nodes -%}
+    {%- set item = dict(node, parent_path=parent, path=parent ~ '/' ~ node.name, type=kind, site=node) -%}
+    {%- set _ = result.append(item) -%}
+    {{- collect(node.areas | default([]), 'Area', item.path, result) -}}
+    {{- collect(node.buildings | default([]), 'Building', item.path, result) -}}
+    {{- collect(node.floors | default([]), 'Floor', item.path, result) -}}
+  {%- endfor -%}
+{%- endmacro %}
+{% set feature_templates = {'wireless': {}} %}
+{% for source in [catalyst_center.feature_templates | default({}), catalyst_center.cli_templates.feature_templates | default({})] %}
+  {% for kind, entries in source.wireless | default({}) | items %}
+    {% set _ = feature_templates.wireless.update({kind: feature_templates.wireless.get(kind, []) + entries}) %}
+  {% endfor %}
+{% endfor %}
+{% set inventory = {} %}
+{% set inventory_devices = [] %}
+{% for record in catalyst_center.inventory.devices | default([]) %}
+  {% set device_name = record.name | default(record.device_name | default('')) %}
+  {% set device = dict(record, name=device_name, fqdn_name=record.fqdn_name | default(device_name)) %}
+  {% set _ = inventory_devices.append(device) %}
+  {% for alias in [device.name | default(device.device_name | default('')), device.fqdn_name | default('')] %}
+    {% if alias %}{% set _ = inventory.update({alias: device, alias.split('.')[0]: device}) %}{% endif %}
+  {% endfor %}
+{% endfor %}
+{% set fabric_devices = [] %}
+{% macro fabric_device(device, owner) -%}
+  {%- set name = device.name | default(device.device_name) -%}
+  {%- set item = dict(inventory.get(name, {}), **device) -%}
+   {%- set _ = item.update({'name': name, 'fabric_site': owner.name | default(''), 'fabric_zone': none}) -%}
+   {# Match the module: inventory hierarchy, slash boundary, deepest configured zone. #}
+   {%- set roles = device.fabric_roles | default([], true) -%}
+   {%- set site = inventory.get(name, {}).site | default('', true) -%}
+   {%- set matches = [] -%}
+   {%- if 'BORDER_NODE' not in roles and 'CONTROL_PLANE_NODE' not in roles and 'WIRELESS_CONTROLLER_NODE' not in roles -%}
+     {%- for zone in owner.fabric_zones | default([], true) -%}
+       {%- if site == zone.name or site.startswith(zone.name ~ '/') -%}
+         {%- set _ = matches.append('%03d|%s' | format(zone.name.split('/') | length, zone.name)) -%}
+       {%- endif -%}
+     {%- endfor -%}
+   {%- endif -%}
+   {%- if matches -%}
+     {%- set _ = item.update({'fabric_zone': (matches | sort | reverse | first).split('|')[1]}) -%}
+   {%- endif -%}
+  {%- if device.port_assignments is defined -%}
+    {%- set channels = {} -%}
+    {%- for channel in inventory.get(name, {}).port_channels | default([]) -%}
+      {%- set _ = channels.update({channel.id: channel}) -%}
+    {%- endfor -%}
+    {%- for channel in device.port_assignments.port_channels | default([]) -%}
+      {%- set _ = channels.update({channel.id: channel}) -%}
+    {%- endfor -%}
+    {%- set _ = item.update({'port_assignments': device.port_assignments.interfaces | default([]), 'port_channels': channels.values() | list}) -%}
+  {%- endif -%}
+  {%- set _ = fabric_devices.append(item) -%}
+{%- endmacro %}
+{% for fabric_site in catalyst_center.fabric.fabric_sites | default([]) %}
+  {% for device in fabric_site.fabric_devices | default([]) %}{% set _ = fabric_device(device, fabric_site) %}{% endfor %}
+{% endfor %}
+{% for device in catalyst_center.fabric.fabric_devices | default([]) %}
+  {% set name = device.name | default(device.device_name) %}
+  {% set site = inventory.get(name, {}).site | default('', true) %}
+  {% set owner = namespace(value={}, length=0) %}
+  {% for fabric_site in catalyst_center.fabric.fabric_sites | default([]) %}
+    {% if (site == fabric_site.name or site.startswith(fabric_site.name ~ '/')) and fabric_site.name | length > owner.length %}
+      {% set owner.value = fabric_site %}{% set owner.length = fabric_site.name | length %}
+    {% endif %}
+  {% endfor %}
+  {% set _ = fabric_device(device, owner.value) %}
+{% endfor %}
+{% set all_sites = [] %}
+{% set global_site = catalyst_center.sites.global | default({}) %}
+{% set _ = all_sites.append(dict(global_site, name='Global', path='Global', parent_path='', type='Global', site=global_site)) %}
+{% set _ = collect(catalyst_center.sites.areas | default([]), 'Area', 'Global', all_sites) %}
+{% set areas = all_sites | selectattr('type', 'equalto', 'Area') | list %}
+{% set buildings = all_sites | selectattr('type', 'equalto', 'Building') | list %}
+{% set floors = all_sites | selectattr('type', 'equalto', 'Floor') | list %}
+
+{% set definitions = dict(catalyst_center.network_settings | default({})) %}
+{% if global_site.network_settings.device_credentials is defined %}
+  {% set _ = definitions.update({'device_credentials': global_site.network_settings.device_credentials}) %}
+{% endif %}
+{% for key in ['network', 'aaa_servers', 'telemetry'] %}
+  {% set value = global_site.network_settings[key] | default(none) %}
+  {% if value is sequence and value is not string and value is not mapping %}
+    {% set _ = definitions.update({key: value}) %}
+  {% endif %}
+{% endfor %}
+{% set pools = {} %}
+{% for source in [catalyst_center.network_settings | default({}), global_site.network_settings | default({})] %}
+  {% for pool in source.ip_pools | default([]) %}
+    {% set _ = pools.update({pool.name: dict(pools.get(pool.name, {}), **pool)}) %}
+  {% endfor %}
+{% endfor %}
+{% set _ = definitions.update({'ip_pools': pools.values() | list}) %}
+{% set credentials = global_site.device_credentials | default(definitions.device_credentials | default({})) %}
+{% macro bindings(site, result) -%}
+  {%- for key in ['cli_credentials', 'snmpv3_credentials', 'snmpv2_read_credentials', 'snmpv2_write_credentials', 'https_read_credentials', 'https_write_credentials'] -%}
+    {%- set value = site[key] | default(none) -%}
+    {%- if value is string -%}{%- set _ = result.update({key: value}) -%}{%- endif -%}
+  {%- endfor -%}
+{%- endmacro %}
+{% macro resolve(site, key, result) -%}
+  {%- set value = site.network_settings[key] | default(none) -%}
+  {%- if value is string -%}
+    {%- set values = definitions[key] | default([]) | selectattr('name', 'equalto', value) | list -%}
+  {%- elif value is sequence and value is not mapping -%}
+    {%- set values = value -%}
+  {%- elif key == 'aaa_servers' and site.path == 'Global' and value is none and site.network_settings.network_aaa | default(none) is none and catalyst_center.network_settings.aaa_servers | default([]) | length == 1 -%}
+    {%- set values = catalyst_center.network_settings.aaa_servers -%}
+  {%- else -%}{%- set values = [] -%}{%- endif -%}
+  {%- for entry in values -%}{%- set _ = result.append(entry) -%}{%- endfor -%}
+{%- endmacro %}
