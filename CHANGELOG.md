@@ -6,6 +6,7 @@
 **Bug Fixes:**
 - Exclude access points identified by their Ethernet MAC address from the device IP lookup to prevent `Duplicate object key` when stale and live AP inventory records share a management IP; retain serial-number lookup for APs
 - Resolve AP RMA marking and device tag assignment by serial number before hostname / FQDN lookup, preserving non-AP lookup behavior
+- Exclude APs from generic network-device provisioning to prevent `NCSP11183`; APs continue to use dedicated access point provisioning
 
 ## 1.0.0
 
