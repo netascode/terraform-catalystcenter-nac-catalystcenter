@@ -1,3 +1,8 @@
+## 1.0.1
+
+**Bug Fixes:**
+- Exclude access points identified by their Ethernet MAC address from the device IP lookup to prevent `Duplicate object key` when stale and live AP inventory records share a management IP; retain serial-number lookup for APs
+
 ## 1.0.0
 
 **New Features:**

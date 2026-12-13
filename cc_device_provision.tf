@@ -4,13 +4,16 @@ locals {
     device.management_ip_address => device.id
     if device.management_ip_address != null
     && device.management_ip_address != ""
+    && try(length(device.ap_ethernet_mac_address), 0) == 0
     && !startswith(device.platform_id, "C91")
     && !startswith(device.platform_id, "CW91")
   }
 
   # Access points get their hostname from Catalyst Center at claim time and use
-  # an ephemeral management IP — which is why AP platforms are excluded from
-  # device_ip_to_id above. Serial number is their only stable, pre-known identifier.
+  # an ephemeral management IP — which is why APs with an Ethernet MAC address
+  # are excluded from device_ip_to_id above, regardless of platform. The platform
+  # filters also exclude known APs without an Ethernet MAC address.
+  # Serial number is their only stable, pre-known identifier.
   device_serial_to_id = {
     for device in coalesce(data.catalystcenter_network_devices.all_devices.devices, []) :
     device.serial_number => device.id
