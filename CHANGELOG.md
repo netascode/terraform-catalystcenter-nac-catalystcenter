@@ -1,3 +1,8 @@
+## 1.0.1
+
+**Bug Fixes:**
+- Add a WLC provisioning dependency to AP provisioning to prevent `NCWL10802` when a managed AP location is newly added and the WLC is reprovisioned in the same apply
+
 ## 1.0.0
 
 **New Features:**
