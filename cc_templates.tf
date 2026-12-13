@@ -134,20 +134,22 @@ locals {
   tag_devices = flatten([
     for device in try(local.catalyst_center.inventory.devices, []) : [
       for tag in try(device.tags, []) : {
-        "tag_name"    = tag,
-        "device_name" = device.name
-        "device_ip"   = try(device.device_ip, null)
-        "fqdn_name"   = try(device.fqdn_name, null)
+        "tag_name"      = tag,
+        "device_name"   = device.name
+        "device_ip"     = try(device.device_ip, null)
+        "fqdn_name"     = try(device.fqdn_name, null)
+        "serial_number" = try(device.type, null) == "AccessPoint" ? try(device.serial_number, null) : null
       }
     ] if try(device.tags, null) != null && (strcontains(device.state, "PROVISION") || device.state == "ASSIGN") && contains(local.sites, try(device.site, "NONE"))
   ])
 
   devices_to_tag = [
     for tag_key in distinct([for t in local.tag_devices : t.tag_name]) : {
-      "tag_name"     = tag_key
-      "device_names" = [for t in local.tag_devices : t.device_name if t.tag_name == tag_key]
-      "device_ips"   = [for t in local.tag_devices : t.device_ip if t.tag_name == tag_key]
-      "fqdn_names"   = [for t in local.tag_devices : t.fqdn_name if t.tag_name == tag_key]
+      "tag_name"       = tag_key
+      "device_names"   = [for t in local.tag_devices : t.device_name if t.tag_name == tag_key]
+      "device_ips"     = [for t in local.tag_devices : t.device_ip if t.tag_name == tag_key]
+      "fqdn_names"     = [for t in local.tag_devices : t.fqdn_name if t.tag_name == tag_key]
+      "serial_numbers" = [for t in local.tag_devices : t.serial_number if t.tag_name == tag_key]
     }
   ]
 
@@ -498,6 +500,7 @@ resource "catalystcenter_assign_devices_to_tag" "device_to_tag" {
   )
   device_ids = [
     for i in range(length(each.value.device_names)) : coalesce(
+      try(local.device_serial_to_id[each.value.serial_numbers[i]], null),
       try(local.device_name_to_id[each.value.device_names[i]], null),
       try(local.device_name_to_id[each.value.fqdn_names[i]], null),
       try(local.device_ip_to_id[each.value.device_ips[i]], null)
@@ -991,4 +994,3 @@ resource "catalystcenter_deploy_template" "unmanaged_composite_template_deploy_a
 
   depends_on = [catalystcenter_device_role.role, catalystcenter_provision_devices.provision_devices, catalystcenter_provision_device.provision_device, time_sleep.provision_device_wait, data.catalystcenter_template.unmanaged, data.catalystcenter_template_versions.unmanaged, data.catalystcenter_template_versions.unmanaged_member, terraform_data.fabric_configuration_complete]
 }
-

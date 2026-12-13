@@ -19,6 +19,7 @@ resource "catalystcenter_device_replacement" "mark" {
     if contains(["MARK_FOR_REPLACEMENT", "REPLACE"], try(device.rma.action, "NONE"))
     && contains(local.sites, try(device.site, "NONE"))
     && (
+      (try(device.type, null) == "AccessPoint" && try(local.device_serial_to_id[device.serial_number], null) != null) ||
       lookup(local.device_name_to_id, device.name, null) != null ||
       lookup(local.device_name_to_id, try(device.fqdn_name, ""), null) != null ||
       lookup(local.device_ip_to_id, try(device.device_ip, ""), null) != null
@@ -26,6 +27,7 @@ resource "catalystcenter_device_replacement" "mark" {
   }
 
   faulty_device_id = coalesce(
+    try(each.value.type, null) == "AccessPoint" ? try(local.device_serial_to_id[each.value.serial_number], null) : null,
     try(lookup(local.device_name_to_id, each.value.name, null), null),
     try(lookup(local.device_name_to_id, each.value.fqdn_name, null), null),
     try(lookup(local.device_ip_to_id, each.value.device_ip, null), null)
