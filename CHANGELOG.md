@@ -7,10 +7,6 @@
 - Report unresolved tagged devices with a clear blocking error instead of a `coalesce` failure; requested tag members are not silently skipped
 - Exclude APs from generic network-device provisioning to prevent `NCSP11183`; APs continue to use dedicated access point provisioning
 
-**Upgrade Notes:**
-- APs with a unique, previously supported management IP retain IP fallback. For ambiguous IPs, use a matching AP serial number or hostname / FQDN; review any plan that removes an unresolved AP before applying
-- Review existing generic provisioning state before upgrading: AP-only groups can plan destruction and mixed groups can plan removal of AP members. Provider 0.6.10 can send real unprovision requests for both operations, with configuration cleanup enabled by default. Back up state and resolve any required state-only migration before applying; dedicated AP resources do not protect against a generic unprovision request
-
 ## 1.0.0
 
 **New Features:**
