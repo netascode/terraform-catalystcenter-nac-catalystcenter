@@ -1,6 +1,7 @@
 ## 1.0.1
 
 **Bug Fixes:**
+- Add a WLC provisioning dependency to AP provisioning to prevent `NCWL10802` when a managed AP location is newly added and the WLC is reprovisioned in the same apply
 - Prevent `Duplicate object key` when inventory records share a management IP by resolving only IPs associated with one distinct device ID. Preserve unique-IP fallback for previously supported AP platforms and the existing C91 / CW91 platform exclusions; use a matching serial number or hostname / FQDN when an IP is ambiguous
 - Resolve AP RMA marking and device tag assignment by serial number before hostname / FQDN lookup, preserving non-AP lookup behavior
 - Report unresolved tagged devices with a clear blocking error instead of a `coalesce` failure; requested tag members are not silently skipped
