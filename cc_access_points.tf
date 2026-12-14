@@ -254,7 +254,7 @@ resource "catalystcenter_provision_access_points" "access_points" {
   rf_profile_name = try(each.value[0].rf_profile)
   site_id         = try(var.use_bulk_api ? coalesce(local.site_id_list_bulk[each.key], local.data_source_created_sites_list[each.key]) : local.site_id_list[each.key], null)
 
-  depends_on = [catalystcenter_assign_device_to_site.access_points_to_site, catalystcenter_planned_access_point_position.planned_ap, catalystcenter_assign_planned_access_points.planned_access_points]
+  depends_on = [catalystcenter_assign_device_to_site.access_points_to_site, catalystcenter_planned_access_point_position.planned_ap, catalystcenter_assign_planned_access_points.planned_access_points, catalystcenter_wireless_device_provision.wireless_controller]
 }
 
 # ---------------------------------------------------------------------------
