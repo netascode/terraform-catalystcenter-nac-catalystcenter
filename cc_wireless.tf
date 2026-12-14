@@ -650,13 +650,20 @@ locals {
   wireless_ssid_validation_error = length(local.wireless_ssid_validation_errors) > 0 ? "❌ Site-level wireless SSID enablement (network_settings.wireless.ssids) is inconsistent with the global definitions and/or wireless network profiles:\n\n${join("\n", local.wireless_ssid_validation_errors)}\n\nAction required: ensure each site-enabled SSID is defined in wireless.ssids, is delivered by a wireless network profile assigned to that site, and does not contradict the global wlan_type/auth_type." : ""
 }
 
-# Created only when a precondition fails; count mirrors the conditions.
+locals {
+  # Precondition conditions below, by index; count reads the same list.
+  wireless_site_ssid_checks = [
+    length(local.wireless_ssid_validation_errors) == 0,
+  ]
+}
+
+# Created only when a precondition fails.
 resource "terraform_data" "wireless_site_ssid_validation" {
-  count = length(local.wireless_ssid_validation_errors) == 0 ? 0 : 1
+  count = alltrue(local.wireless_site_ssid_checks) ? 0 : 1
 
   lifecycle {
     precondition {
-      condition     = length(local.wireless_ssid_validation_errors) == 0
+      condition     = local.wireless_site_ssid_checks[0]
       error_message = local.wireless_ssid_validation_error
     }
   }

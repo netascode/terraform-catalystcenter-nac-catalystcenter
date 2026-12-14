@@ -25,16 +25,22 @@ locals {
   ])
 }
 
-# Created when templates are associated or another precondition fails.
-resource "terraform_data" "validation" {
-  count = local.template_associations_present || !alltrue([
+locals {
+  # Precondition conditions below except the secret check; count reads the same list.
+  input_validation_checks = [
     length(var.yaml_directories) != 0 || length(var.yaml_files) != 0 || length(keys(var.model)) != 0,
     alltrue([
       for template in local.tp_template_blocks : !try(template.unmanaged, false) ||
       !contains(keys(local.tp_managed_template_keys), "${template.project_name}#${template.template_name}")
     ]),
     length(local.ambiguous_fabric_device_references) == 0,
-  ]) ? 1 : 0
+  ]
+}
+
+# Created when templates are associated or another precondition fails. The
+# secret check is gated on templates, as CSV variables may be unknown at plan.
+resource "terraform_data" "validation" {
+  count = local.template_associations_present || !alltrue(local.input_validation_checks) ? 1 : 0
 
   lifecycle {
     precondition {
@@ -42,18 +48,15 @@ resource "terraform_data" "validation" {
       error_message = "A secret Day-N parameter cannot also be another parameter's version marker. Rename the conflicting parameter or remove the extra version companion."
     }
     precondition {
-      condition     = length(var.yaml_directories) != 0 || length(var.yaml_files) != 0 || length(keys(var.model)) != 0
+      condition     = local.input_validation_checks[0]
       error_message = "Either `yaml_directories`,`yaml_files` or a non-empty `model` value must be provided."
     }
     precondition {
-      condition = alltrue([
-        for template in local.tp_template_blocks : !try(template.unmanaged, false) ||
-        !contains(keys(local.tp_managed_template_keys), "${template.project_name}#${template.template_name}")
-      ])
+      condition     = local.input_validation_checks[1]
       error_message = "A template association with unmanaged: true must not also have a definition under cli_templates.projects. Remove its definition to use the existing controller template, or omit unmanaged to manage it."
     }
     precondition {
-      condition     = length(local.ambiguous_fabric_device_references) == 0
+      condition     = local.input_validation_checks[2]
       error_message = "Fabric device names must identify a single inventory device. These names are short names shared by multiple inventory devices; use the full name instead:\n${join("\n", [for ref in local.ambiguous_fabric_device_references : "  - ${ref.name} matches ${join(", ", ref.matches)}"])}"
     }
   }

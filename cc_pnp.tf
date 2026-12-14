@@ -200,13 +200,20 @@ resource "terraform_data" "pnp_svl_validation" {
   }
 }
 
-# Created only when a precondition fails; count mirrors the conditions.
+locals {
+  # Precondition conditions below, by index; count reads the same list.
+  pnp_wireless_checks = [
+    length(local.pnp_controllers_missing_wireless_management) == 0,
+  ]
+}
+
+# Created only when a precondition fails.
 resource "terraform_data" "pnp_wireless_validation" {
-  count = length(local.pnp_controllers_missing_wireless_management) == 0 ? 0 : 1
+  count = alltrue(local.pnp_wireless_checks) ? 0 : 1
 
   lifecycle {
     precondition {
-      condition     = length(local.pnp_controllers_missing_wireless_management) == 0
+      condition     = local.pnp_wireless_checks[0]
       error_message = local.pnp_controllers_missing_wireless_management_error
     }
   }

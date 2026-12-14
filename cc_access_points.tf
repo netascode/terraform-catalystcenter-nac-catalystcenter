@@ -653,40 +653,45 @@ locals {
   ap_config_missing_mac_error = length(local.ap_config_missing_mac) > 0 ? "⚠️ The following access points are skipped because Catalyst Center returned no ethernet MAC address for them:\n\n${join("\n", [for name in local.ap_config_missing_mac : "  • ${name} (Serial: ${try(local.ap_devices[name].serial_number, "N/A")})"])}\n\nThe Configure Access Points intent API selects access points by their ethernet MAC address (`apEthernetMacAddress` in inventory) and accepts no other identifier. Note this is not the device `macAddress`, which on an access point is the base radio MAC. An ethernet MAC is only present once the access point has been claimed and is in inventory.\n\nEvery other access point in the same configuration is applied normally. Re-run once these access points are claimed to configure them too." : ""
 }
 
-# Created only when a precondition fails; count mirrors the conditions.
-resource "terraform_data" "ap_configuration_validation" {
-  count = alltrue([
+locals {
+  # Precondition conditions below, by index; count reads the same list.
+  ap_configuration_checks = [
     length(local.ap_unknown_config_refs) == 0,
     length(local.ap_hostname_without_serial) == 0,
     length(local.ap_config_location_conflict) == 0,
     length(local.ap_config_role_rf_conflict) == 0,
     length(local.ap_config_rf_mode_conflict) == 0,
     length(local.ap_config_width_on_24ghz) == 0,
-  ]) ? 0 : 1
+  ]
+}
+
+# Created only when a precondition fails.
+resource "terraform_data" "ap_configuration_validation" {
+  count = alltrue(local.ap_configuration_checks) ? 0 : 1
 
   lifecycle {
     precondition {
-      condition     = length(local.ap_unknown_config_refs) == 0
+      condition     = local.ap_configuration_checks[0]
       error_message = local.ap_unknown_config_refs_error
     }
     precondition {
-      condition     = length(local.ap_hostname_without_serial) == 0
+      condition     = local.ap_configuration_checks[1]
       error_message = local.ap_hostname_without_serial_error
     }
     precondition {
-      condition     = length(local.ap_config_location_conflict) == 0
+      condition     = local.ap_configuration_checks[2]
       error_message = local.ap_config_location_conflict_error
     }
     precondition {
-      condition     = length(local.ap_config_role_rf_conflict) == 0
+      condition     = local.ap_configuration_checks[3]
       error_message = local.ap_config_role_rf_conflict_error
     }
     precondition {
-      condition     = length(local.ap_config_rf_mode_conflict) == 0
+      condition     = local.ap_configuration_checks[4]
       error_message = local.ap_config_rf_mode_conflict_error
     }
     precondition {
-      condition     = length(local.ap_config_width_on_24ghz) == 0
+      condition     = local.ap_configuration_checks[5]
       error_message = local.ap_config_width_on_24ghz_error
     }
   }

@@ -235,30 +235,35 @@ check "device_discovery_validation" {
   }
 }
 
-# Created only when a precondition fails; count mirrors the conditions.
-resource "terraform_data" "wireless_validation" {
-  count = alltrue([
+locals {
+  # Precondition conditions below, by index; count reads the same list.
+  wireless_checks = [
     length(local.wireless_devices_with_invalid_controller_role) == 0,
     length(local.wireless_controller_missing_ap_locations) == 0,
     length(local.fabric_devices_with_anchor_ap_locations) == 0,
     length(local.wireless_controller_missing_type) == 0,
-  ]) ? 0 : 1
+  ]
+}
+
+# Created only when a precondition fails.
+resource "terraform_data" "wireless_validation" {
+  count = alltrue(local.wireless_checks) ? 0 : 1
 
   lifecycle {
     precondition {
-      condition     = length(local.wireless_devices_with_invalid_controller_role) == 0
+      condition     = local.wireless_checks[0]
       error_message = local.wireless_invalid_controller_role_error
     }
     precondition {
-      condition     = length(local.wireless_controller_missing_ap_locations) == 0
+      condition     = local.wireless_checks[1]
       error_message = local.wireless_controller_missing_ap_locations_error
     }
     precondition {
-      condition     = length(local.fabric_devices_with_anchor_ap_locations) == 0
+      condition     = local.wireless_checks[2]
       error_message = local.fabric_anchor_ap_locations_error
     }
     precondition {
-      condition     = length(local.wireless_controller_missing_type) == 0
+      condition     = local.wireless_checks[3]
       error_message = local.wireless_controller_missing_type_error
     }
   }
