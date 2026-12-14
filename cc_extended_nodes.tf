@@ -169,7 +169,10 @@ resource "catalystcenter_fabric_extended_node" "extended_node" {
 # Fails the plan before any destroy is planned. Catalyst Center onboards an
 # extended node into the fabric itself, so there is nothing to assign, and the
 # ASSIGN state would otherwise unprovision a provisioned node.
+# Created only when a precondition fails; count mirrors the conditions.
 resource "terraform_data" "extended_node_assign_validation" {
+  count = length(local.extended_nodes_assign) == 0 ? 0 : 1
+
   lifecycle {
     precondition {
       condition     = length(local.extended_nodes_assign) == 0

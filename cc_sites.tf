@@ -138,7 +138,10 @@ locals {
   missing_sites_error = length(local.missing_managed_sites) > 0 ? "❌ The following sites specified in managed_sites are not found in YAML configuration:\n\n${join("\n", [for s in local.missing_managed_sites : "  • ${s}"])}\n\nAction required: Ensure all sites in managed_sites exist in your YAML files or remove them from managed_sites." : ""
 }
 
+# Created only when a precondition fails; count mirrors the conditions.
 resource "terraform_data" "managed_sites_validation" {
+  count = length(local.missing_managed_sites) == 0 ? 0 : 1
+
   lifecycle {
     precondition {
       condition     = length(local.missing_managed_sites) == 0

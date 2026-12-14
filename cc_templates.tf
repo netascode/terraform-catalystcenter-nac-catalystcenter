@@ -664,6 +664,12 @@ resource "catalystcenter_deploy_template" "regular_template_deploy_before_fabric
 
 # Aggregate pre-fabric deployments into one dependency for the fabric graph.
 resource "terraform_data" "before_fabric_template_deployments" {
+  count = sum([
+    length(catalystcenter_deploy_template.regular_template_deploy_before_fabric),
+    length(catalystcenter_deploy_template.composite_template_deploy_before_fabric),
+    length(catalystcenter_deploy_template.unmanaged_composite_template_deploy_before_fabric),
+  ]) > 0 ? 1 : 0
+
   input = merge(
     { for key, deployment in catalystcenter_deploy_template.regular_template_deploy_before_fabric : key => deployment.id },
     { for key, deployment in catalystcenter_deploy_template.composite_template_deploy_before_fabric : key => deployment.id },

@@ -17,7 +17,25 @@ locals {
   defaults        = yamldecode(local.defaults_string)["defaults"]
 }
 
+locals {
+  # Inputs of the template secret check, without CSV content (may be unknown).
+  template_associations_present = length(local.tp_template_blocks) > 0 || anytrue([
+    for device in try(local.catalyst_center.inventory.devices, []) :
+    length(try(device.dayn_templates.regular, [])) + length(try(device.dayn_templates.composite, [])) > 0
+  ])
+}
+
+# Created when templates are associated or another precondition fails.
 resource "terraform_data" "validation" {
+  count = local.template_associations_present || !alltrue([
+    length(var.yaml_directories) != 0 || length(var.yaml_files) != 0 || length(keys(var.model)) != 0,
+    alltrue([
+      for template in local.tp_template_blocks : !try(template.unmanaged, false) ||
+      !contains(keys(local.tp_managed_template_keys), "${template.project_name}#${template.template_name}")
+    ]),
+    length(local.ambiguous_fabric_device_references) == 0,
+  ]) ? 1 : 0
+
   lifecycle {
     precondition {
       condition     = length(local.ambiguous_template_secret_versions) == 0

@@ -59,7 +59,13 @@ locals {
   )
 }
 
+# Created only when a precondition fails; count mirrors the conditions.
 resource "terraform_data" "top_level_aaa_validation" {
+  count = alltrue([
+    length(local.top_level_aaa_definitions) <= 1 || local.global_aaa_is_explicit,
+    local.global_aaa_reference == null || contains(local.top_level_aaa_names, local.global_aaa_reference),
+  ]) ? 0 : 1
+
   lifecycle {
     precondition {
       condition     = length(local.top_level_aaa_definitions) <= 1 || local.global_aaa_is_explicit
