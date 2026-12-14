@@ -1,12 +1,13 @@
 ## 1.0.1
 
-**Breaking Changes:**
-- AP provisioning still prefers serial-number identification. The management-IP fallback is removed for APs identified by their Ethernet MAC address. Only configurations that previously resolved through that fallback need a matching `serial_number` or `name` / `fqdn_name`; APs already resolved by serial number or hostname / FQDN are unaffected
-
 **Bug Fixes:**
-- Exclude access points identified by their Ethernet MAC address from the device IP lookup to prevent `Duplicate object key` when stale and live AP inventory records share a management IP; retain serial-number lookup for APs
+- Prevent `Duplicate object key` when inventory records share a management IP by resolving only IPs associated with one distinct device ID. Preserve unique-IP fallback for previously supported AP platforms and the existing C91 / CW91 platform exclusions; use a matching serial number or hostname / FQDN when an IP is ambiguous
 - Resolve AP RMA marking and device tag assignment by serial number before hostname / FQDN lookup, preserving non-AP lookup behavior
+- Report unresolved tagged devices with a clear blocking error instead of a `coalesce` failure; requested tag members are not silently skipped
 - Exclude APs from generic network-device provisioning to prevent `NCSP11183`; APs continue to use dedicated access point provisioning
+
+**Upgrade Notes:**
+- Review plans for APs with ambiguous IPs and for AP entries previously tracked by generic provisioning. Provider 0.6.10 can unprovision entries removed from a generic resource, including during an in-place update. Do not apply those removals without reviewing the [state-only migration guidance](UPGRADING.md)
 
 ## 1.0.0
 

@@ -95,6 +95,9 @@ jobs:
       - name: Terraform Validate
         run: terraform validate -no-color
 
+      - name: Device Identity Regression Tests
+        run: python -m unittest discover -s tests -p test_device_identity.py -v
+
       - name: Webex Notification
         if: always() && github.event_name != 'pull_request'
         uses: qsnyder/action-wxt@master

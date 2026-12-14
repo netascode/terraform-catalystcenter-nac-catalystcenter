@@ -1,19 +1,29 @@
 locals {
-  device_ip_to_id = {
+  device_ip_devices = {
     for device in coalesce(data.catalystcenter_network_devices.all_devices.devices, []) :
-    device.management_ip_address => device.id
+    device.management_ip_address => device...
     if device.management_ip_address != null
     && device.management_ip_address != ""
-    && try(length(device.ap_ethernet_mac_address), 0) == 0
-    && !startswith(device.platform_id, "C91")
-    && !startswith(device.platform_id, "CW91")
   }
 
-  # Access points get their hostname from Catalyst Center at claim time and use
-  # an ephemeral management IP — which is why APs with an Ethernet MAC address
-  # are excluded from device_ip_to_id above, regardless of platform. The platform
-  # filters also exclude known APs without an Ethernet MAC address.
-  # Serial number is their only stable, pre-known identifier.
+  # Consider every controller record before filtering platforms: a shared IP must
+  # never select an arbitrary device. Repeated rows for the same ID are safe.
+  device_ip_to_id = {
+    for ip, devices in local.device_ip_devices : ip => devices[0].id
+    if length(distinct([for device in devices : device.id])) == 1
+    && alltrue([for device in devices :
+      !try(startswith(device.platform_id, "C91"), false)
+      && !try(startswith(device.platform_id, "CW91"), false)
+    ])
+  }
+
+  ambiguous_device_ips = [
+    for ip, devices in local.device_ip_devices : ip
+    if length(distinct([for device in devices : device.id])) > 1
+  ]
+
+  # AP hostnames and management IPs can change; serial is preferred. Preserve the
+  # historical C91/CW91 platform exclusion from IP lookup.
   device_serial_to_id = {
     for device in coalesce(data.catalystcenter_network_devices.all_devices.devices, []) :
     device.serial_number => device.id
@@ -131,6 +141,13 @@ locals {
       lookup(local.device_name_to_id, try(d.fqdn_name, ""), null) != null ||
       lookup(local.device_ip_to_id, try(d.device_ip, ""), null) != null
     )
+  }
+}
+
+check "ambiguous_device_ip_validation" {
+  assert {
+    condition     = length(local.ambiguous_device_ips) == 0
+    error_message = "Multiple Catalyst Center device IDs share these management IPs, so they are omitted from IP lookup: ${join(", ", local.ambiguous_device_ips)}. Use serial_number for access points or a matching name / fqdn_name instead."
   }
 }
 

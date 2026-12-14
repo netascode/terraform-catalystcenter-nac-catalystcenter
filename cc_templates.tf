@@ -150,6 +150,12 @@ locals {
       "device_ips"     = [for t in local.tag_devices : t.device_ip if t.tag_name == tag_key]
       "fqdn_names"     = [for t in local.tag_devices : t.fqdn_name if t.tag_name == tag_key]
       "serial_numbers" = [for t in local.tag_devices : t.serial_number if t.tag_name == tag_key]
+      "device_ids" = [for t in local.tag_devices : try(coalesce(
+        try(local.device_serial_to_id[t.serial_number], null),
+        try(local.device_name_to_id[t.device_name], null),
+        try(local.device_name_to_id[t.fqdn_name], null),
+        try(local.device_ip_to_id[t.device_ip], null)
+      ), null) if t.tag_name == tag_key]
     }
   ]
 
@@ -498,14 +504,14 @@ resource "catalystcenter_assign_devices_to_tag" "device_to_tag" {
     catalystcenter_tag.tag[each.key].id,
     data.catalystcenter_tag.device_tag[each.key].id,
   )
-  device_ids = [
-    for i in range(length(each.value.device_names)) : coalesce(
-      try(local.device_serial_to_id[each.value.serial_numbers[i]], null),
-      try(local.device_name_to_id[each.value.device_names[i]], null),
-      try(local.device_name_to_id[each.value.fqdn_names[i]], null),
-      try(local.device_ip_to_id[each.value.device_ips[i]], null)
-    )
-  ]
+  device_ids = each.value.device_ids
+
+  lifecycle {
+    precondition {
+      condition     = alltrue([for id in each.value.device_ids : id != null])
+      error_message = "Cannot assign tag '${each.value.tag_name}': unresolved devices: ${join(", ", [for i, id in each.value.device_ids : "${each.value.device_names[i]} (IP: ${coalesce(each.value.device_ips[i], "<unset>")})" if id == null])}. Use serial_number for access points, a matching name / fqdn_name, or an unambiguous management IP (except C91/CW91 platforms). Ensure these devices are present in Catalyst Center inventory."
+    }
+  }
 }
 
 resource "catalystcenter_template_version" "regular_commit_version" {
