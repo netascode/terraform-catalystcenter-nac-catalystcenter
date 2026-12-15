@@ -1,15 +1,9 @@
 ## 1.1.0 (unreleased)
 
 **Bug Fixes:**
-- Fix the template-level `redeploy_template`, `copying_config` and `force_push_template` of `cli_templates.projects` being ignored when a template is deployed through `template_device_association`; each deployment target now takes its redeploy policy from the device entry `state`, then the association `state`, then the template `redeploy_template`, then the defaults (`NEVER`), and `copying_config` / `force_push_template` from the device entry, then the template, then the defaults
-- Fail the plan when the targets of one template deployment resolve to different `copying_config` or `force_push_template` values, where a device without a value takes the template value and then the defaults; both apply to the whole deployment, and previously the first device's value was silently used for all devices. Only the devices deployed by the state count
-
-**Breaking Changes:**
-- A `template_device_association` target without `state` (on the device entry or the association) now falls back to the template `redeploy_template` and then to the default `NEVER`, instead of always `ON_CHANGE`. Template content changes are therefore no longer pushed to such targets unless configured: set `state: ON_CHANGE` on the association, `redeploy_template: ON_CHANGE` on the template, or `templates.redeploy_template: ON_CHANGE` in the defaults to keep the previous behavior
-
-## 1.0.1
-
-**Bug Fixes:**
+- Fix template-level `redeploy_template`, `copying_config` and `force_push_template` being ignored for `template_device_association` deployments
+- Fix the first device's `copying_config` or `force_push_template` being silently used for all targets of a template deployment; the plan now fails when they differ
+- Fix `template_device_association` targets without `state` always using `ON_CHANGE`; they now use the template `redeploy_template` or `NEVER`
 - Add a WLC provisioning dependency to AP provisioning to prevent `NCWL10802` when a managed AP location is newly added and the WLC is reprovisioned in the same apply
 
 ## 1.0.0
