@@ -228,23 +228,30 @@ locals {
     ]
   }
 
-  # copying_config / force_push_template apply to a whole deployment, so the
-  # devices of one deployment must not set different values.
+  # copying_config / force_push_template apply to a whole deployment, so every
+  # target of one deployment must resolve to the same value (device entry, then
+  # template definition, then defaults). Only the deploy targets of this state
+  # count, with the same filter as target_info.
   template_device_flag_values = {
     for phase, by_template in local.templates_by_device_by_phase : phase => {
       for tmpl, devices in by_template : tmpl => {
-        copying_config      = distinct([for d in devices : d.copying_config if d.copying_config != null])
-        force_push_template = distinct([for d in devices : d.force_push_template if d.force_push_template != null])
+        copying_config = distinct([
+          for d in devices : try(coalesce(d.copying_config, try(local.template_lookup_extended[tmpl].copying_config, null), local.defaults.catalyst_center.templates.copying_config), null)
+          if strcontains(coalesce(d.state, "NONE"), "PROVISION") && contains(local.sites, try(d.site, "NONE"))
+        ])
+        force_push_template = distinct([
+          for d in devices : try(coalesce(d.force_push_template, try(local.template_lookup_extended[tmpl].force_push_template, null), local.defaults.catalyst_center.templates.force_push_template), null)
+          if strcontains(coalesce(d.state, "NONE"), "PROVISION") && contains(local.sites, try(d.site, "NONE"))
+        ])
       }
     }
   }
 
-  # Precedence: device entry, then template definition, then defaults.
   template_deploy_settings = {
     for phase, by_template in local.template_device_flag_values : phase => {
       for tmpl, values in by_template : tmpl => {
-        copying_config      = try(coalesce(try(one(values.copying_config), null), try(local.template_lookup_extended[tmpl].copying_config, null), local.defaults.catalyst_center.templates.copying_config), null)
-        force_push_template = try(coalesce(try(one(values.force_push_template), null), try(local.template_lookup_extended[tmpl].force_push_template, null), local.defaults.catalyst_center.templates.force_push_template), null)
+        copying_config      = try(one(values.copying_config), null)
+        force_push_template = try(one(values.force_push_template), null)
       }
     }
   }
@@ -617,7 +624,7 @@ resource "catalystcenter_deploy_template" "regular_template_deploy" {
         try(lookup(local.device_ip_to_id, device.device_ip, null), null)
       )
       type                  = "MANAGED_DEVICE_UUID"
-      redeploy              = coalesce(device.redeploy_template, try(local.template_lookup_extended[each.key].redeploy_template, null), "NEVER")
+      redeploy              = coalesce(device.redeploy_template, try(local.template_lookup_extended[each.key].redeploy_template, null), try(local.defaults.catalyst_center.templates.redeploy_template, null), "NEVER")
       versioned_template_id = try(catalystcenter_template_version.regular_commit_version[each.key].id, [for v in data.catalystcenter_template_versions.template_versions[try(local.resource_key_to_template_key[each.key], each.key)].template_versions : v.id if v.version == tostring(max([for ver in data.catalystcenter_template_versions.template_versions[try(local.resource_key_to_template_key[each.key], each.key)].template_versions : ver.version != null ? tonumber(ver.version) : 0]...))][0], data.catalystcenter_template.template[try(local.resource_key_to_template_key[device.template], device.template)].id, [for v in data.catalystcenter_template_versions.unmanaged[each.key].template_versions : v.id if v.version == tostring(max([for ver in data.catalystcenter_template_versions.unmanaged[each.key].template_versions : ver.version != null ? tonumber(ver.version) : 0]...))][0], data.catalystcenter_template.unmanaged[each.key].id)
       params                = try(local.template_parameters[device.name][device.template][""].params, {})
       resource_params = [
@@ -637,7 +644,7 @@ resource "catalystcenter_deploy_template" "regular_template_deploy" {
   lifecycle {
     precondition {
       condition     = length(local.template_device_flag_values.unordered[each.key].copying_config) <= 1 && length(local.template_device_flag_values.unordered[each.key].force_push_template) <= 1
-      error_message = "The devices of template ${each.key} set different copying_config or force_push_template values. Both apply to the whole deployment: set the same value on every device, or set it once on the template."
+      error_message = "The targets of template ${each.key} resolve to different copying_config or force_push_template values (device entry, then template, then defaults). Both apply to the whole deployment: set the same value on every target device, or set it only on the template."
     }
   }
 
@@ -670,7 +677,7 @@ resource "catalystcenter_deploy_template" "regular_template_deploy_before_fabric
         try(lookup(local.device_ip_to_id, device.device_ip, null), null)
       )
       type                  = "MANAGED_DEVICE_UUID"
-      redeploy              = coalesce(device.redeploy_template, try(local.template_lookup_extended[each.key].redeploy_template, null), "NEVER")
+      redeploy              = coalesce(device.redeploy_template, try(local.template_lookup_extended[each.key].redeploy_template, null), try(local.defaults.catalyst_center.templates.redeploy_template, null), "NEVER")
       versioned_template_id = try(catalystcenter_template_version.regular_commit_version[each.key].id, [for v in data.catalystcenter_template_versions.template_versions[try(local.resource_key_to_template_key[each.key], each.key)].template_versions : v.id if v.version == tostring(max([for ver in data.catalystcenter_template_versions.template_versions[try(local.resource_key_to_template_key[each.key], each.key)].template_versions : ver.version != null ? tonumber(ver.version) : 0]...))][0], data.catalystcenter_template.template[try(local.resource_key_to_template_key[device.template], device.template)].id, [for v in data.catalystcenter_template_versions.unmanaged[each.key].template_versions : v.id if v.version == tostring(max([for ver in data.catalystcenter_template_versions.unmanaged[each.key].template_versions : ver.version != null ? tonumber(ver.version) : 0]...))][0], data.catalystcenter_template.unmanaged[each.key].id)
       params                = try(local.template_parameters[device.name][device.template][""].params, {})
       resource_params = [
@@ -690,7 +697,7 @@ resource "catalystcenter_deploy_template" "regular_template_deploy_before_fabric
   lifecycle {
     precondition {
       condition     = length(local.template_device_flag_values.before_fabric[each.key].copying_config) <= 1 && length(local.template_device_flag_values.before_fabric[each.key].force_push_template) <= 1
-      error_message = "The devices of template ${each.key} set different copying_config or force_push_template values. Both apply to the whole deployment: set the same value on every device, or set it once on the template."
+      error_message = "The targets of template ${each.key} resolve to different copying_config or force_push_template values (device entry, then template, then defaults). Both apply to the whole deployment: set the same value on every target device, or set it only on the template."
     }
   }
 
@@ -732,7 +739,7 @@ resource "catalystcenter_deploy_template" "regular_template_deploy_after_fabric"
         try(lookup(local.device_ip_to_id, device.device_ip, null), null)
       )
       type                  = "MANAGED_DEVICE_UUID"
-      redeploy              = coalesce(device.redeploy_template, try(local.template_lookup_extended[each.key].redeploy_template, null), "NEVER")
+      redeploy              = coalesce(device.redeploy_template, try(local.template_lookup_extended[each.key].redeploy_template, null), try(local.defaults.catalyst_center.templates.redeploy_template, null), "NEVER")
       versioned_template_id = try(catalystcenter_template_version.regular_commit_version[each.key].id, [for v in data.catalystcenter_template_versions.template_versions[try(local.resource_key_to_template_key[each.key], each.key)].template_versions : v.id if v.version == tostring(max([for ver in data.catalystcenter_template_versions.template_versions[try(local.resource_key_to_template_key[each.key], each.key)].template_versions : ver.version != null ? tonumber(ver.version) : 0]...))][0], data.catalystcenter_template.template[try(local.resource_key_to_template_key[device.template], device.template)].id, [for v in data.catalystcenter_template_versions.unmanaged[each.key].template_versions : v.id if v.version == tostring(max([for ver in data.catalystcenter_template_versions.unmanaged[each.key].template_versions : ver.version != null ? tonumber(ver.version) : 0]...))][0], data.catalystcenter_template.unmanaged[each.key].id)
       params                = try(local.template_parameters[device.name][device.template][""].params, {})
       resource_params = [
@@ -752,7 +759,7 @@ resource "catalystcenter_deploy_template" "regular_template_deploy_after_fabric"
   lifecycle {
     precondition {
       condition     = length(local.template_device_flag_values.after_fabric[each.key].copying_config) <= 1 && length(local.template_device_flag_values.after_fabric[each.key].force_push_template) <= 1
-      error_message = "The devices of template ${each.key} set different copying_config or force_push_template values. Both apply to the whole deployment: set the same value on every device, or set it once on the template."
+      error_message = "The targets of template ${each.key} resolve to different copying_config or force_push_template values (device entry, then template, then defaults). Both apply to the whole deployment: set the same value on every target device, or set it only on the template."
     }
   }
 
@@ -795,7 +802,7 @@ locals {
                 )
                 type = "MANAGED_DEVICE_UUID"
 
-                redeploy = coalesce(device.redeploy_template, try(local.template_lookup[tmpl].redeploy_template, null), "NEVER")
+                redeploy = coalesce(device.redeploy_template, try(local.template_lookup[tmpl].redeploy_template, null), try(local.defaults.catalyst_center.templates.redeploy_template, null), "NEVER")
 
                 params = try(local.template_parameters[device.name][device.template][local.templates_map[member].template_name].params, {})
                 resource_params = [
@@ -859,7 +866,7 @@ resource "catalystcenter_deploy_template" "composite_template_deploy" {
   lifecycle {
     precondition {
       condition     = length(local.template_device_flag_values.unordered[each.key].copying_config) <= 1 && length(local.template_device_flag_values.unordered[each.key].force_push_template) <= 1
-      error_message = "The devices of template ${each.key} set different copying_config or force_push_template values. Both apply to the whole deployment: set the same value on every device, or set it once on the template."
+      error_message = "The targets of template ${each.key} resolve to different copying_config or force_push_template values (device entry, then template, then defaults). Both apply to the whole deployment: set the same value on every target device, or set it only on the template."
     }
   }
 
@@ -883,7 +890,7 @@ resource "catalystcenter_deploy_template" "composite_template_deploy_before_fabr
   lifecycle {
     precondition {
       condition     = length(local.template_device_flag_values.before_fabric[each.key].copying_config) <= 1 && length(local.template_device_flag_values.before_fabric[each.key].force_push_template) <= 1
-      error_message = "The devices of template ${each.key} set different copying_config or force_push_template values. Both apply to the whole deployment: set the same value on every device, or set it once on the template."
+      error_message = "The targets of template ${each.key} resolve to different copying_config or force_push_template values (device entry, then template, then defaults). Both apply to the whole deployment: set the same value on every target device, or set it only on the template."
     }
   }
 
@@ -907,7 +914,7 @@ resource "catalystcenter_deploy_template" "composite_template_deploy_after_fabri
   lifecycle {
     precondition {
       condition     = length(local.template_device_flag_values.after_fabric[each.key].copying_config) <= 1 && length(local.template_device_flag_values.after_fabric[each.key].force_push_template) <= 1
-      error_message = "The devices of template ${each.key} set different copying_config or force_push_template values. Both apply to the whole deployment: set the same value on every device, or set it once on the template."
+      error_message = "The targets of template ${each.key} resolve to different copying_config or force_push_template values (device entry, then template, then defaults). Both apply to the whole deployment: set the same value on every target device, or set it only on the template."
     }
   }
 
@@ -949,7 +956,7 @@ locals {
                 )
                 type = "MANAGED_DEVICE_UUID"
 
-                redeploy = coalesce(device.redeploy_template, try(local.template_lookup_extended[tmpl].redeploy_template, null), "NEVER")
+                redeploy = coalesce(device.redeploy_template, try(local.template_lookup_extended[tmpl].redeploy_template, null), try(local.defaults.catalyst_center.templates.redeploy_template, null), "NEVER")
 
                 params = try(local.template_parameters[device.name][device.template][m.name].params, {})
                 resource_params = [
@@ -1021,7 +1028,7 @@ resource "catalystcenter_deploy_template" "unmanaged_composite_template_deploy" 
   lifecycle {
     precondition {
       condition     = length(local.template_device_flag_values.unordered[each.key].copying_config) <= 1 && length(local.template_device_flag_values.unordered[each.key].force_push_template) <= 1
-      error_message = "The devices of template ${each.key} set different copying_config or force_push_template values. Both apply to the whole deployment: set the same value on every device, or set it once on the template."
+      error_message = "The targets of template ${each.key} resolve to different copying_config or force_push_template values (device entry, then template, then defaults). Both apply to the whole deployment: set the same value on every target device, or set it only on the template."
     }
   }
 
@@ -1045,7 +1052,7 @@ resource "catalystcenter_deploy_template" "unmanaged_composite_template_deploy_b
   lifecycle {
     precondition {
       condition     = length(local.template_device_flag_values.before_fabric[each.key].copying_config) <= 1 && length(local.template_device_flag_values.before_fabric[each.key].force_push_template) <= 1
-      error_message = "The devices of template ${each.key} set different copying_config or force_push_template values. Both apply to the whole deployment: set the same value on every device, or set it once on the template."
+      error_message = "The targets of template ${each.key} resolve to different copying_config or force_push_template values (device entry, then template, then defaults). Both apply to the whole deployment: set the same value on every target device, or set it only on the template."
     }
   }
 
@@ -1069,7 +1076,7 @@ resource "catalystcenter_deploy_template" "unmanaged_composite_template_deploy_a
   lifecycle {
     precondition {
       condition     = length(local.template_device_flag_values.after_fabric[each.key].copying_config) <= 1 && length(local.template_device_flag_values.after_fabric[each.key].force_push_template) <= 1
-      error_message = "The devices of template ${each.key} set different copying_config or force_push_template values. Both apply to the whole deployment: set the same value on every device, or set it once on the template."
+      error_message = "The targets of template ${each.key} resolve to different copying_config or force_push_template values (device entry, then template, then defaults). Both apply to the whole deployment: set the same value on every target device, or set it only on the template."
     }
   }
 

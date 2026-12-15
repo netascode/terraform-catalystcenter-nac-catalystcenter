@@ -1,11 +1,11 @@
 ## 1.1.0 (unreleased)
 
 **Bug Fixes:**
-- Fix the template-level `redeploy_template`, `copying_config` and `force_push_template` of `cli_templates.projects` being ignored when a template is deployed through `template_device_association`; each deployment target now takes its redeploy policy from the device entry `state`, then the association `state`, then the template `redeploy_template`, then the default (`NEVER`), and `copying_config` / `force_push_template` from the device entry, then the template, then the defaults
-- Fail the plan when the devices of one template deployment set different `copying_config` or `force_push_template` values; both apply to the whole deployment, and previously the first device's value was silently used for all devices
+- Fix the template-level `redeploy_template`, `copying_config` and `force_push_template` of `cli_templates.projects` being ignored when a template is deployed through `template_device_association`; each deployment target now takes its redeploy policy from the device entry `state`, then the association `state`, then the template `redeploy_template`, then the defaults (`NEVER`), and `copying_config` / `force_push_template` from the device entry, then the template, then the defaults
+- Fail the plan when the targets of one template deployment resolve to different `copying_config` or `force_push_template` values, where a device without a value takes the template value and then the defaults; both apply to the whole deployment, and previously the first device's value was silently used for all devices. Only the devices deployed by the state count
 
 **Breaking Changes:**
-- A `template_device_association` target without `state` (on the device entry or the association) now falls back to the template `redeploy_template` and then to the default `NEVER`, instead of always `ON_CHANGE`. Template content changes are therefore no longer pushed to such targets unless configured: set `state: ON_CHANGE` on the association or `redeploy_template: ON_CHANGE` on the template to keep the previous behavior
+- A `template_device_association` target without `state` (on the device entry or the association) now falls back to the template `redeploy_template` and then to the default `NEVER`, instead of always `ON_CHANGE`. Template content changes are therefore no longer pushed to such targets unless configured: set `state: ON_CHANGE` on the association, `redeploy_template: ON_CHANGE` on the template, or `templates.redeploy_template: ON_CHANGE` in the defaults to keep the previous behavior
 
 ## 1.0.1
 
