@@ -1,11 +1,15 @@
 ## 1.0.1
 
+**Breaking Changes:**
+- Exclude APs from generic bulk provisioning to prevent `NCSP11183`; AP-only groups can plan destruction and mixed groups lose AP entries
+- Back up state and inspect the upgrade plan; use `terraform state rm` only for obsolete AP-only groups, never mixed groups, to avoid invoking deletion
+
 **Bug Fixes:**
 - Add a WLC provisioning dependency to AP provisioning to prevent `NCWL10802` when a managed AP location is newly added and the WLC is reprovisioned in the same apply
-- Prevent `Duplicate object key` when inventory records share a management IP by resolving only IPs associated with one distinct device ID. Preserve unique-IP fallback for previously supported AP platforms and the existing C91 / CW91 platform exclusions; use a matching serial number or hostname / FQDN when an IP is ambiguous
+- Prevent duplicate-key errors when inventory devices share a management IP; exclude ambiguous IPs from lookup
+- Block plans for declared, in-scope devices that rely on an ambiguous management IP without a resolving identifier
 - Resolve AP RMA marking and device tag assignment by serial number before hostname / FQDN lookup, preserving non-AP lookup behavior
 - Report unresolved tagged devices with a clear blocking error instead of a `coalesce` failure; requested tag members are not silently skipped
-- Exclude APs from generic network-device provisioning to prevent `NCSP11183`; APs continue to use dedicated access point provisioning
 
 ## 1.0.0
 

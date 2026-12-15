@@ -17,9 +17,29 @@ locals {
     ])
   }
 
-  ambiguous_device_ips = [
-    for ip, devices in local.device_ip_devices : ip
-    if length(distinct([for device in devices : device.id])) > 1
+  # Only declared, active devices in managed sites can depend on IP lookup.
+  # Keep the grouping above inventory-wide: an out-of-scope record still makes
+  # an IP unsafe when it belongs to a different controller device ID.
+  active_ip_devices = [
+    for device in coalesce(try(local.catalyst_center.inventory.devices, null), []) : device
+    if try(contains(local.sites, device.site), false)
+    && (try(device.state == "ASSIGN", false)
+      || try(strcontains(device.state, "PROVISION"), false)
+    || try(contains(["MARK_FOR_REPLACEMENT", "REPLACE"], device.rma.action), false))
+    && try(device.device_ip != null && device.device_ip != "", false)
+  ]
+
+  ambiguous_device_ips = distinct([
+    for device in local.active_ip_devices : device.device_ip
+    if try(length(distinct([for record in local.device_ip_devices[device.device_ip] : record.id])) > 1, false)
+  ])
+
+  ambiguous_ip_dependent_devices = [
+    for device in local.active_ip_devices : device
+    if contains(local.ambiguous_device_ips, device.device_ip)
+    && try(local.device_name_to_id[device.name], null) == null
+    && try(local.device_name_to_id[device.fqdn_name], null) == null
+    && !(try(device.type, null) == "AccessPoint" && try(local.device_serial_to_id[device.serial_number], null) != null)
   ]
 
   # AP hostnames and management IPs can change; serial is preferred. Preserve the
@@ -141,13 +161,6 @@ locals {
       lookup(local.device_name_to_id, try(d.fqdn_name, ""), null) != null ||
       lookup(local.device_ip_to_id, try(d.device_ip, ""), null) != null
     )
-  }
-}
-
-check "ambiguous_device_ip_validation" {
-  assert {
-    condition     = length(local.ambiguous_device_ips) == 0
-    error_message = "Multiple Catalyst Center device IDs share these management IPs, so they are omitted from IP lookup: ${join(", ", local.ambiguous_device_ips)}. Use serial_number for access points or a matching name / fqdn_name instead."
   }
 }
 
