@@ -59,14 +59,25 @@ locals {
   )
 }
 
+locals {
+  # Precondition conditions below, by index; count reads the same list.
+  top_level_aaa_checks = [
+    length(local.top_level_aaa_definitions) <= 1 || local.global_aaa_is_explicit,
+    local.global_aaa_reference == null || contains(local.top_level_aaa_names, local.global_aaa_reference),
+  ]
+}
+
+# Created only when a precondition fails.
 resource "terraform_data" "top_level_aaa_validation" {
+  count = alltrue(local.top_level_aaa_checks) ? 0 : 1
+
   lifecycle {
     precondition {
-      condition     = length(local.top_level_aaa_definitions) <= 1 || local.global_aaa_is_explicit
+      condition     = local.top_level_aaa_checks[0]
       error_message = "Multiple top-level network_settings.aaa_servers definitions are ambiguous for Global. Select one by name under sites.global.network_settings.aaa_servers."
     }
     precondition {
-      condition     = local.global_aaa_reference == null || contains(local.top_level_aaa_names, local.global_aaa_reference)
+      condition     = local.top_level_aaa_checks[1]
       error_message = "sites.global.network_settings.aaa_servers must name a definition declared under the top-level network_settings.aaa_servers list."
     }
   }

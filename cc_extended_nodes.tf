@@ -166,13 +166,23 @@ resource "catalystcenter_fabric_extended_node" "extended_node" {
   depends_on = [catalystcenter_provision_device.provision_device, catalystcenter_provision_devices.provision_devices]
 }
 
+locals {
+  # Precondition conditions below, by index; count reads the same list.
+  extended_node_assign_checks = [
+    length(local.extended_nodes_assign) == 0,
+  ]
+}
+
 # Fails the plan before any destroy is planned. Catalyst Center onboards an
 # extended node into the fabric itself, so there is nothing to assign, and the
 # ASSIGN state would otherwise unprovision a provisioned node.
+# Created only when a precondition fails.
 resource "terraform_data" "extended_node_assign_validation" {
+  count = alltrue(local.extended_node_assign_checks) ? 0 : 1
+
   lifecycle {
     precondition {
-      condition     = length(local.extended_nodes_assign) == 0
+      condition     = local.extended_node_assign_checks[0]
       error_message = "The state ASSIGN is not allowed for the extended nodes: ${join(", ", local.extended_nodes_assign)}. Catalyst Center onboards an extended node into the fabric itself. Use INIT, PROVISION or REPROVISION. Moving a provisioned node to ASSIGN would remove it from the fabric and delete it from inventory."
     }
   }
