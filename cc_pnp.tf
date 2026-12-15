@@ -176,7 +176,10 @@ data "catalystcenter_pnp_device" "svl_member" {
   serial_number = each.value.serial_number
 }
 
+# Created only for managed PnP devices; template IDs are unknown at plan.
 resource "terraform_data" "pnp_template_validation" {
+  count = length(local.pnp_managed_devices) > 0 ? 1 : 0
+
   lifecycle {
     precondition {
       condition     = length(local.pnp_unresolved_onboarding_templates) == 0
@@ -185,7 +188,10 @@ resource "terraform_data" "pnp_template_validation" {
   }
 }
 
+# Created only when SVL members are declared; lookups are data sources.
 resource "terraform_data" "pnp_svl_validation" {
+  count = length(local.pnp_svl_member_serials) > 0 ? 1 : 0
+
   lifecycle {
     precondition {
       condition     = length(local.pnp_svl_members_missing_from_pnp) == 0
@@ -194,10 +200,20 @@ resource "terraform_data" "pnp_svl_validation" {
   }
 }
 
+locals {
+  # Precondition conditions below, by index; count reads the same list.
+  pnp_wireless_checks = [
+    length(local.pnp_controllers_missing_wireless_management) == 0,
+  ]
+}
+
+# Created only when a precondition fails.
 resource "terraform_data" "pnp_wireless_validation" {
+  count = alltrue(local.pnp_wireless_checks) ? 0 : 1
+
   lifecycle {
     precondition {
-      condition     = length(local.pnp_controllers_missing_wireless_management) == 0
+      condition     = local.pnp_wireless_checks[0]
       error_message = local.pnp_controllers_missing_wireless_management_error
     }
   }

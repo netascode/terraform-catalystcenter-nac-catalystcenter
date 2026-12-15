@@ -235,22 +235,35 @@ check "device_discovery_validation" {
   }
 }
 
+locals {
+  # Precondition conditions below, by index; count reads the same list.
+  wireless_checks = [
+    length(local.wireless_devices_with_invalid_controller_role) == 0,
+    length(local.wireless_controller_missing_ap_locations) == 0,
+    length(local.fabric_devices_with_anchor_ap_locations) == 0,
+    length(local.wireless_controller_missing_type) == 0,
+  ]
+}
+
+# Created only when a precondition fails.
 resource "terraform_data" "wireless_validation" {
+  count = alltrue(local.wireless_checks) ? 0 : 1
+
   lifecycle {
     precondition {
-      condition     = length(local.wireless_devices_with_invalid_controller_role) == 0
+      condition     = local.wireless_checks[0]
       error_message = local.wireless_invalid_controller_role_error
     }
     precondition {
-      condition     = length(local.wireless_controller_missing_ap_locations) == 0
+      condition     = local.wireless_checks[1]
       error_message = local.wireless_controller_missing_ap_locations_error
     }
     precondition {
-      condition     = length(local.fabric_devices_with_anchor_ap_locations) == 0
+      condition     = local.wireless_checks[2]
       error_message = local.fabric_anchor_ap_locations_error
     }
     precondition {
-      condition     = length(local.wireless_controller_missing_type) == 0
+      condition     = local.wireless_checks[3]
       error_message = local.wireless_controller_missing_type_error
     }
   }
@@ -450,7 +463,10 @@ resource "catalystcenter_assign_anchor_managed_ap_locations" "anchor_managed_ap_
   depends_on = [catalystcenter_assign_device_to_site.wireless_devices_to_site, catalystcenter_network_profile_for_sites_assignments.site_to_wireless_network_profile, catalystcenter_provision_devices.provision_devices, catalystcenter_provision_device.provision_device]
 }
 
+# Waits only when managed AP locations are assigned.
 resource "time_sleep" "wait_for_managed_ap_locations" {
+  count = length(catalystcenter_assign_managed_ap_locations.managed_ap_locations) + length(catalystcenter_assign_anchor_managed_ap_locations.anchor_managed_ap_locations) > 0 ? 1 : 0
+
   depends_on = [catalystcenter_assign_managed_ap_locations.managed_ap_locations, catalystcenter_assign_anchor_managed_ap_locations.anchor_managed_ap_locations]
 
   create_duration = "10s"

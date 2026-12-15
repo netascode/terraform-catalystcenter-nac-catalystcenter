@@ -140,10 +140,10 @@ locals {
         "site"                = try(local.tp_inventory_by_name[device.name].site, null)
         "device_ip"           = try(local.tp_inventory_by_name[device.name].device_ip, null)
         "device_name"         = device.name
-        "redeploy_template"   = try(device.redeploy_template, block.redeploy_template, local.defaults.catalyst_center.template_provisioning.redeploy_template, local.defaults.catalyst_center.templates.redeploy_template, null)
+        "redeploy_template"   = try(coalesce(try(device.redeploy_template, null), try(block.redeploy_template, null)), null)
         "fqdn_name"           = try(local.tp_inventory_by_name[device.name].fqdn_name, null)
-        "copying_config"      = try(device.copying_config, block.copying_config, local.defaults.catalyst_center.templates.copying_config, null)
-        "force_push_template" = try(device.force_push_template, block.force_push_template, local.defaults.catalyst_center.templates.force_push_template, null)
+        "copying_config"      = try(coalesce(try(device.copying_config, null), try(block.copying_config, null)), null)
+        "force_push_template" = try(coalesce(try(device.force_push_template, null), try(block.force_push_template, null)), null)
         "deploy_order"        = try(device.deploy_order, block.deploy_order, null)
       }
     ]

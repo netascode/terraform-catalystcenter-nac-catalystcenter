@@ -1,0 +1,10 @@
+schema: 1
+tools:
+  nac-validate: 2.2.0
+  nac-test: 2.1.0
+config:
+  env:
+    required:
+    - CC_URL
+    - CC_USERNAME
+    - CC_PASSWORD

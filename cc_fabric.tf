@@ -1390,7 +1390,45 @@ resource "catalystcenter_fabric_port_channel" "port_channel" {
 }
 
 # Aggregate fabric resources into one dependency for post-fabric deployments.
+# Created only when a fabric resource exists; count mirrors depends_on.
 resource "terraform_data" "fabric_configuration_complete" {
+  count = sum([
+    length(catalystcenter_transit_network.transit),
+    length(catalystcenter_apply_pending_fabric_events.fabric_pending_events),
+    length(catalystcenter_fabric_zone.fabric_zone),
+    length(catalystcenter_fabric_l3_virtual_network.global_l3_vn),
+    length(catalystcenter_virtual_network_to_fabric_site.l3_vn_to_fabric_site),
+    length(catalystcenter_virtual_network_to_fabric_site.l3_vn_to_fabric_zone),
+    length(catalystcenter_fabric_l3_virtual_network.l3_vn),
+    length(catalystcenter_fabric_l3_virtual_network.anchored_site_l3_vn),
+    length(catalystcenter_fabric_l2_virtual_network.l2_vn),
+    length(catalystcenter_fabric_l2_virtual_network.l2_vn_zone),
+    length(catalystcenter_anycast_gateway.anycast_gateway),
+    length(catalystcenter_anycast_gateway.anycast_gateway_anchoring),
+    length(catalystcenter_anycast_gateway.anycast_gateway_zone),
+    length(catalystcenter_anycast_gateways.anycast_gateways),
+    length(catalystcenter_anycast_gateways.anycast_gateways_anchoring),
+    length(catalystcenter_anycast_gateways.anycast_gateways_zone),
+    length(catalystcenter_fabric_devices.fabric_devices),
+    length(catalystcenter_fabric_devices.fabric_devices_zone),
+    length(catalystcenter_fabric_device.border_device),
+    length(catalystcenter_fabric_device.control_plane_device),
+    length(catalystcenter_fabric_device.wireless_controller),
+    length(catalystcenter_fabric_device.edge_device),
+    length(catalystcenter_fabric_ewlc.ewlc_device),
+    length(catalystcenter_fabric_vlan_to_ssid.vlan_to_ssid),
+    length(catalystcenter_fabric_l3_handoff_sda_transit.sda_transit),
+    length(catalystcenter_fabric_l3_handoff_ip_transits.l3_handoff_ip_transits),
+    length(catalystcenter_fabric_l2_handoff.l2_handoff),
+    length(catalystcenter_fabric_l2_handoff.l2_handoff_no_anycast),
+    length(catalystcenter_fabric_port_assignments.port_assignments),
+    length(catalystcenter_fabric_multicast_virtual_networks.multicast),
+    length(catalystcenter_fabric_multicast_replication_mode.replication_mode),
+    length(catalystcenter_wireless_fabric_multicast.wireless_multicast),
+    length(catalystcenter_extranet_policy.extranet_policy),
+    length(catalystcenter_fabric_port_channel.port_channel),
+  ]) > 0 ? 1 : 0
+
   depends_on = [
     catalystcenter_transit_network.transit,
     catalystcenter_apply_pending_fabric_events.fabric_pending_events,
