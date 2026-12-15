@@ -275,7 +275,7 @@ locals {
           } if credential.name == creds[type]
         ]))
       }
-      if creds[type] != null && (creds.sync != null ? creds.sync : try(local.defaults.catalyst_center.sites.sync_device_credentials.enabled, null))
+      if creds[type] != null && (creds.sync != null ? creds.sync : try(local.defaults.catalyst_center.sites.sync_device_credentials.enabled, null)) == true
     }
   ]...)
 
