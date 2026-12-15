@@ -20,8 +20,9 @@ locals {
   # Only declared, active devices in managed sites can depend on IP lookup.
   # Keep the grouping above inventory-wide: an out-of-scope record still makes
   # an IP unsafe when it belongs to a different controller device ID.
+  # Preserve heterogeneous YAML tuples; coalesce with [] requires a common type.
   active_ip_devices = [
-    for device in coalesce(try(local.catalyst_center.inventory.devices, null), []) : device
+    for device in try([for declared in local.catalyst_center.inventory.devices : declared], []) : device
     if try(contains(local.sites, device.site), false)
     && (try(device.state == "ASSIGN", false)
       || try(strcontains(device.state, "PROVISION"), false)
