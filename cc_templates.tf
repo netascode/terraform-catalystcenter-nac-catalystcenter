@@ -134,28 +134,20 @@ locals {
   tag_devices = flatten([
     for device in try(local.catalyst_center.inventory.devices, []) : [
       for tag in try(device.tags, []) : {
-        "tag_name"      = tag,
-        "device_name"   = device.name
-        "device_ip"     = try(device.device_ip, null)
-        "fqdn_name"     = try(device.fqdn_name, null)
-        "serial_number" = try(device.type, null) == "AccessPoint" ? try(device.serial_number, null) : null
+        "tag_name"    = tag,
+        "device_name" = device.name
+        "device_ip"   = try(device.device_ip, null)
+        "fqdn_name"   = try(device.fqdn_name, null)
       }
     ] if try(device.tags, null) != null && (strcontains(device.state, "PROVISION") || device.state == "ASSIGN") && contains(local.sites, try(device.site, "NONE"))
   ])
 
   devices_to_tag = [
     for tag_key in distinct([for t in local.tag_devices : t.tag_name]) : {
-      "tag_name"       = tag_key
-      "device_names"   = [for t in local.tag_devices : t.device_name if t.tag_name == tag_key]
-      "device_ips"     = [for t in local.tag_devices : t.device_ip if t.tag_name == tag_key]
-      "fqdn_names"     = [for t in local.tag_devices : t.fqdn_name if t.tag_name == tag_key]
-      "serial_numbers" = [for t in local.tag_devices : t.serial_number if t.tag_name == tag_key]
-      "device_ids" = [for t in local.tag_devices : try(coalesce(
-        try(local.device_serial_to_id[t.serial_number], null),
-        try(local.device_name_to_id[t.device_name], null),
-        try(local.device_name_to_id[t.fqdn_name], null),
-        try(local.device_ip_to_id[t.device_ip], null)
-      ), null) if t.tag_name == tag_key]
+      "tag_name"     = tag_key
+      "device_names" = [for t in local.tag_devices : t.device_name if t.tag_name == tag_key]
+      "device_ips"   = [for t in local.tag_devices : t.device_ip if t.tag_name == tag_key]
+      "fqdn_names"   = [for t in local.tag_devices : t.fqdn_name if t.tag_name == tag_key]
     }
   ]
 
@@ -504,14 +496,13 @@ resource "catalystcenter_assign_devices_to_tag" "device_to_tag" {
     catalystcenter_tag.tag[each.key].id,
     data.catalystcenter_tag.device_tag[each.key].id,
   )
-  device_ids = each.value.device_ids
-
-  lifecycle {
-    precondition {
-      condition     = alltrue([for id in each.value.device_ids : id != null])
-      error_message = "Cannot assign tag '${each.value.tag_name}': unresolved devices: ${join(", ", [for i, id in each.value.device_ids : "${each.value.device_names[i]} (IP: ${coalesce(each.value.device_ips[i], "<unset>")})" if id == null])}. Use serial_number for access points, a matching name / fqdn_name, or an unambiguous management IP (except C91/CW91 platforms). Ensure these devices are present in Catalyst Center inventory."
-    }
-  }
+  device_ids = [
+    for i in range(length(each.value.device_names)) : coalesce(
+      try(local.device_name_to_id[each.value.device_names[i]], null),
+      try(local.device_name_to_id[each.value.fqdn_names[i]], null),
+      try(local.device_ip_to_id[each.value.device_ips[i]], null)
+    )
+  ]
 }
 
 resource "catalystcenter_template_version" "regular_commit_version" {
@@ -1000,3 +991,4 @@ resource "catalystcenter_deploy_template" "unmanaged_composite_template_deploy_a
 
   depends_on = [catalystcenter_device_role.role, catalystcenter_provision_devices.provision_devices, catalystcenter_provision_device.provision_device, time_sleep.provision_device_wait, data.catalystcenter_template.unmanaged, data.catalystcenter_template_versions.unmanaged, data.catalystcenter_template_versions.unmanaged_member, terraform_data.fabric_configuration_complete]
 }
+

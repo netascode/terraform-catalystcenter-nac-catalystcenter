@@ -17,30 +17,30 @@ locals {
     ])
   }
 
-  # Only declared, active devices in managed sites can depend on IP lookup.
+  # Validate IP ambiguity only for declared, active APs in managed sites.
   # Keep the grouping above inventory-wide: an out-of-scope record still makes
   # an IP unsafe when it belongs to a different controller device ID.
   # Preserve heterogeneous YAML tuples; coalesce with [] requires a common type.
-  active_ip_devices = [
+  active_ip_access_points = [
     for device in try([for declared in local.catalyst_center.inventory.devices : declared], []) : device
-    if try(contains(local.sites, device.site), false)
+    if try(device.type, null) == "AccessPoint"
+    && try(contains(local.sites, device.site), false)
     && (try(device.state == "ASSIGN", false)
-      || try(strcontains(device.state, "PROVISION"), false)
-    || try(contains(["MARK_FOR_REPLACEMENT", "REPLACE"], device.rma.action), false))
+    || try(strcontains(device.state, "PROVISION"), false))
     && try(device.device_ip != null && device.device_ip != "", false)
   ]
 
-  ambiguous_device_ips = distinct([
-    for device in local.active_ip_devices : device.device_ip
+  ambiguous_access_point_ips = distinct([
+    for device in local.active_ip_access_points : device.device_ip
     if try(length(distinct([for record in local.device_ip_devices[device.device_ip] : record.id])) > 1, false)
   ])
 
-  ambiguous_ip_dependent_devices = [
-    for device in local.active_ip_devices : device
-    if contains(local.ambiguous_device_ips, device.device_ip)
+  ambiguous_ip_dependent_access_points = [
+    for device in local.active_ip_access_points : device
+    if contains(local.ambiguous_access_point_ips, device.device_ip)
     && try(local.device_name_to_id[device.name], null) == null
     && try(local.device_name_to_id[device.fqdn_name], null) == null
-    && !(try(device.type, null) == "AccessPoint" && try(local.device_serial_to_id[device.serial_number], null) != null)
+    && try(local.device_serial_to_id[device.serial_number], null) == null
   ]
 
   # AP hostnames and management IPs can change; serial is preferred. Preserve the
@@ -83,7 +83,7 @@ locals {
   }
 
   provisioned_devices = [
-    for device in try(local.catalyst_center.inventory.devices, []) : device if(strcontains(device.state, "PROVISION")) && try(device.type, null) != "AccessPoint" && (try(device.type, null) != "WirelessController" || contains(try(device.fabric_roles, []), "EMBEDDED_WIRELESS_CONTROLLER_NODE")) && ((try(device.primary_managed_ap_locations, null) == null && try(device.secondary_managed_ap_locations, null) == null && try(device.anchor_managed_ap_locations, null) == null && !contains(try(device.fabric_roles, []), "WIRELESS_CONTROLLER_NODE") && !contains(try(device.fabric_roles, []), "EMBEDDED_WIRELESS_CONTROLLER_NODE")) || contains(try(device.fabric_roles, []), "EMBEDDED_WIRELESS_CONTROLLER_NODE")) && contains(local.sites, try(device.site, "NONE"))
+    for device in try(local.catalyst_center.inventory.devices, []) : device if(strcontains(device.state, "PROVISION")) && (try(device.type, null) != "WirelessController" || contains(try(device.fabric_roles, []), "EMBEDDED_WIRELESS_CONTROLLER_NODE")) && ((try(device.primary_managed_ap_locations, null) == null && try(device.secondary_managed_ap_locations, null) == null && try(device.anchor_managed_ap_locations, null) == null && !contains(try(device.fabric_roles, []), "WIRELESS_CONTROLLER_NODE") && !contains(try(device.fabric_roles, []), "EMBEDDED_WIRELESS_CONTROLLER_NODE")) || contains(try(device.fabric_roles, []), "EMBEDDED_WIRELESS_CONTROLLER_NODE")) && contains(local.sites, try(device.site, "NONE"))
   ]
 
   all_provisioned_devices = [

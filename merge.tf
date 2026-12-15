@@ -20,8 +20,8 @@ locals {
 resource "terraform_data" "validation" {
   lifecycle {
     precondition {
-      condition     = length(local.ambiguous_ip_dependent_devices) == 0
-      error_message = "Multiple Catalyst Center device IDs share the management IPs required by these declared devices: ${join(", ", [for device in local.ambiguous_ip_dependent_devices : format("%s (%s)", coalesce(try(device.name, null), "unnamed"), device.device_ip)])}. Use serial_number for access points or a matching name / fqdn_name instead."
+      condition     = length(local.ambiguous_ip_dependent_access_points) == 0
+      error_message = "Multiple Catalyst Center device IDs share the management IPs required by these declared access points: ${join(", ", [for device in local.ambiguous_ip_dependent_access_points : format("%s (%s)", coalesce(try(device.name, null), "unnamed"), device.device_ip)])}. Use serial_number or a matching name / fqdn_name for these access points instead."
     }
     precondition {
       condition     = length(local.ambiguous_template_secret_versions) == 0
