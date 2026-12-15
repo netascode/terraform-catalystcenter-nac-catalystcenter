@@ -1,6 +1,9 @@
-## 1.0.1
+## 1.1.0 (unreleased)
 
 **Bug Fixes:**
+- Fix template-level `redeploy_template`, `copying_config` and `force_push_template` being ignored for `template_device_association` deployments
+- Fix the first device's `copying_config` or `force_push_template` being silently used for all targets of a template deployment; the plan now fails when they differ
+- Fix `template_device_association` targets without `state` always using `ON_CHANGE`; they now use the template `redeploy_template` or `NEVER`
 - Add a WLC provisioning dependency to AP provisioning to prevent `NCWL10802` when a managed AP location is newly added and the WLC is reprovisioned in the same apply
 
 **Improvements:**
