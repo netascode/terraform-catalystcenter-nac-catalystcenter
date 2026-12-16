@@ -1,6 +1,7 @@
 ## 1.1.0 (unreleased)
 
 **New Features:**
+- Add `sync_device_credentials` to sites to push the assigned CLI and SNMP credentials to the site's devices
 - Add `dayn_templates` and `onboarding_templates` to `design.network_profiles.wireless`
 
 **Bug Fixes:**
