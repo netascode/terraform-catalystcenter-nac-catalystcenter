@@ -5,6 +5,8 @@
 - Fix the first device's `copying_config` or `force_push_template` being silently used for all targets of a template deployment; the plan now fails when they differ
 - Fix `template_device_association` targets without `state` always using `ON_CHANGE`; they now use the template `redeploy_template` or `NEVER`
 - Add a WLC provisioning dependency to AP provisioning to prevent `NCWL10802` when a managed AP location is newly added and the WLC is reprovisioned in the same apply
+- Fix `Duplicate object key` when inventory devices share a management IP; a shared `device_ip` no longer identifies a device
+- Fail the plan when an access point in `ASSIGN` or `PROVISION` state is identifiable only by a shared `device_ip`; add `serial_number`, `name` or `fqdn_name`
 
 **Improvements:**
 - Create validation and ordering helper resources only when needed. The first plan after upgrading destroys the unneeded `terraform_data`/`time_sleep` helpers; this only removes state entries
