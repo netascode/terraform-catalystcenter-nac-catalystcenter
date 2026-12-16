@@ -1065,6 +1065,8 @@ np_wireless:
   sites: list(str(), required=False)
   ssid_details: list(include('np_wireless_ssid'), required=False, primary_key='name')
   feature_templates: list(str(ref='wireless_feature_template'), required=False)
+  dayn_templates: list(str(), required=False)
+  onboarding_templates: list(str(), required=False)
   additional_interfaces: list(str(ref='wireless_interface'), required=False)
   ap_zones: list(include('np_wireless_ap_zone'), required=False, primary_key='name', ref_name='ap_zone')
   site_tags: list(include('np_wireless_site_tag'), required=False, primary_key='name')
