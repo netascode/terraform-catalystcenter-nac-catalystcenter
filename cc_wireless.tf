@@ -456,6 +456,50 @@ resource "catalystcenter_wireless_profile" "wireless_profile" {
   depends_on = [catalystcenter_wireless_ssid.ssid, catalystcenter_wireless_interface.interface, catalystcenter_wireless_rf_profile.rf_profile, catalystcenter_dot11be_profile.dot11be_profile, catalystcenter_power_profile.power_profile, catalystcenter_anchor_group.anchor_group, catalystcenter_wireless_cleanair_configuration.cleanair, catalystcenter_wireless_rrm_fra_configuration.rrm_fra]
 }
 
+locals {
+  # Day-N and onboarding CLI templates attached to wireless network profiles, as template => [profile names].
+  # References resolve like the switching profile templates (bare name or "project#template").
+  wireless_profile_template_profiles = {
+    for pair in distinct(flatten([
+      for profile in try(local.catalyst_center.network_profiles.wireless, []) : [
+        for template in concat(try(profile.dayn_templates, []), try(profile.onboarding_templates, [])) : {
+          template = template
+          profile  = profile.name
+        }
+      ]
+    ])) : pair.template => pair.profile...
+  }
+
+  # The committed version is referenced so a template is attached only after it was committed
+  wireless_profile_template_ids = {
+    for template, _ in local.wireless_profile_template_profiles : template => try(
+      catalystcenter_template_version.regular_commit_version[template].template_id,
+      catalystcenter_template_version.composite_commit_version[template].template_id,
+      catalystcenter_template_version.regular_commit_version[local.template_name_to_key[template]].template_id,
+      catalystcenter_template_version.composite_commit_version[local.template_name_to_key[template]].template_id,
+      null
+    )
+  }
+}
+
+resource "catalystcenter_template_network_profile_assignments" "wireless_profile_templates" {
+  for_each = var.manage_global_settings || (!var.manage_global_settings && length(var.managed_sites) == 0) ? local.wireless_profile_template_profiles : {}
+
+  template_id = local.wireless_profile_template_ids[each.key]
+  network_profiles = [
+    for profile in distinct(each.value) : {
+      id = catalystcenter_wireless_profile.wireless_profile[profile].id
+    }
+  ]
+
+  lifecycle {
+    precondition {
+      condition     = local.wireless_profile_template_ids[each.key] != null
+      error_message = "Template ${each.key} of wireless profile(s) ${join(", ", distinct(each.value))} is not defined under cli_templates.projects. Use the template name, or project#template when the name exists in several projects."
+    }
+  }
+}
+
 resource "catalystcenter_network_profile_for_sites_assignments" "site_to_wireless_network_profile" {
   for_each = { for np in try(local.catalyst_center.network_profiles.wireless, []) : np.name => np if length(try(np.sites, [])) > 0 && anytrue([for site in np.sites : contains(local.network_profile_assignment_sites, site)]) }
 
