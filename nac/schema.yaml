@@ -162,6 +162,11 @@ sites_global_settings:
   snmpv2_write_credentials: str(required=False, ref='snmpv2_write_credential')
   https_read_credentials: str(required=False, ref='https_read_credential')
   https_write_credentials: str(required=False, ref='https_write_credential')
+  sync_device_credentials: include('site_sync_device_credentials', required=False)
+
+site_sync_device_credentials:
+  enabled: bool(required=False)
+  configure_device: bool(required=False)
 
 global_network_settings:
   device_credentials: include('ns_device_credentials', required=False)
@@ -178,6 +183,7 @@ site_area:
   snmpv2_write_credentials: str(required=False, ref='snmpv2_write_credential')
   https_read_credentials: str(required=False, ref='https_read_credential')
   https_write_credentials: str(required=False, ref='https_write_credential')
+  sync_device_credentials: include('site_sync_device_credentials', required=False)
   network_settings: include('site_network_settings', required=False)
   map_archive_path: str(required=False)
   areas: list(include('site_area'), required=False, primary_key='name')
@@ -195,6 +201,7 @@ site_building:
   snmpv2_write_credentials: str(required=False, ref='snmpv2_write_credential')
   https_read_credentials: str(required=False, ref='https_read_credential')
   https_write_credentials: str(required=False, ref='https_write_credential')
+  sync_device_credentials: include('site_sync_device_credentials', required=False)
   network_settings: include('site_network_settings', required=False)
   floors: list(include('site_floor'), required=False, primary_key='name')
 
@@ -212,6 +219,7 @@ site_floor:
   snmpv2_write_credentials: str(required=False, ref='snmpv2_write_credential')
   https_read_credentials: str(required=False, ref='https_read_credential')
   https_write_credentials: str(required=False, ref='https_write_credential')
+  sync_device_credentials: include('site_sync_device_credentials', required=False)
   network_settings: include('site_network_settings', required=False)
   image_path: str(required=False)
   planned_access_points: list(include('site_planned_access_point'), required=False, primary_key='name')
