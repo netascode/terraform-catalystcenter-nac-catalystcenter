@@ -2,8 +2,8 @@
 
 **Bug Fixes:**
 - Add a WLC provisioning dependency to AP provisioning to prevent `NCWL10802` when a managed AP location is newly added and the WLC is reprovisioned in the same apply
-- Prevent duplicate-key errors when access points share a management IP; preserve unique-IP lookup on supported AP platforms
-- Block plans for in-scope access points that rely on an ambiguous IP without a resolving serial number, name or FQDN
+- Fix `Duplicate object key` when inventory devices share a management IP; a shared `device_ip` no longer identifies a device
+- Fail the plan when an access point in `ASSIGN` or `PROVISION` state is identifiable only by a shared `device_ip`; add `serial_number`, `name` or `fqdn_name`
 
 ## 1.0.0
 
