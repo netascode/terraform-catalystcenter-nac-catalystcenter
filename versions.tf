@@ -3,13 +3,13 @@ terraform {
 
   # Must be bumped together with the module release tag.
   provider_meta "catalystcenter" {
-    module_name = "NAC/1.0.0"
+    module_name = "NAC/1.1.0"
   }
 
   required_providers {
     catalystcenter = {
       source  = "CiscoDevNet/catalystcenter"
-      version = "~> 0.6.10"
+      version = "~> 0.6.11"
     }
     utils = {
       source  = "netascode/utils"

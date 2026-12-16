@@ -1,5 +1,8 @@
 ## 1.1.0 (unreleased)
 
+**New Features:**
+- Add `dayn_templates` and `onboarding_templates` to `design.network_profiles.wireless`
+
 **Bug Fixes:**
 - Fix template-level `redeploy_template`, `copying_config` and `force_push_template` being ignored for `template_device_association` deployments
 - Fix the first device's `copying_config` or `force_push_template` being silently used for all targets of a template deployment; the plan now fails when they differ
