@@ -1,16 +1,50 @@
 locals {
-  device_ip_to_id = {
+  device_ip_devices = {
     for device in coalesce(data.catalystcenter_network_devices.all_devices.devices, []) :
-    device.management_ip_address => device.id
+    device.management_ip_address => device...
     if device.management_ip_address != null
     && device.management_ip_address != ""
-    && !startswith(device.platform_id, "C91")
-    && !startswith(device.platform_id, "CW91")
   }
 
-  # Access points get their hostname from Catalyst Center at claim time and use
-  # an ephemeral management IP — which is why AP platforms are excluded from
-  # device_ip_to_id above. Serial number is their only stable, pre-known identifier.
+  # Consider every controller record before filtering platforms: a shared IP must
+  # never select an arbitrary device. Repeated rows for the same ID are safe.
+  device_ip_to_id = {
+    for ip, devices in local.device_ip_devices : ip => devices[0].id
+    if length(distinct([for device in devices : device.id])) == 1
+    && alltrue([for device in devices :
+      !try(startswith(device.platform_id, "C91"), false)
+      && !try(startswith(device.platform_id, "CW91"), false)
+    ])
+  }
+
+  # Validate IP ambiguity only for declared, active APs in managed sites.
+  # Keep the grouping above inventory-wide: an out-of-scope record still makes
+  # an IP unsafe when it belongs to a different controller device ID.
+  # Preserve heterogeneous YAML tuples; coalesce with [] requires a common type.
+  active_ip_access_points = [
+    for device in try([for declared in local.catalyst_center.inventory.devices : declared], []) : device
+    if try(device.type, null) == "AccessPoint"
+    && try(contains(local.sites, device.site), false)
+    && (try(device.state == "ASSIGN", false)
+    || try(strcontains(device.state, "PROVISION"), false))
+    && try(device.device_ip != null && device.device_ip != "", false)
+  ]
+
+  ambiguous_access_point_ips = distinct([
+    for device in local.active_ip_access_points : device.device_ip
+    if try(length(distinct([for record in local.device_ip_devices[device.device_ip] : record.id])) > 1, false)
+  ])
+
+  ambiguous_ip_dependent_access_points = [
+    for device in local.active_ip_access_points : device
+    if contains(local.ambiguous_access_point_ips, device.device_ip)
+    && try(local.device_name_to_id[device.name], null) == null
+    && try(local.device_name_to_id[device.fqdn_name], null) == null
+    && try(local.device_serial_to_id[device.serial_number], null) == null
+  ]
+
+  # AP hostnames and management IPs can change; serial is preferred. Preserve the
+  # historical C91/CW91 platform exclusion from IP lookup.
   device_serial_to_id = {
     for device in coalesce(data.catalystcenter_network_devices.all_devices.devices, []) :
     device.serial_number => device.id
@@ -235,22 +269,35 @@ check "device_discovery_validation" {
   }
 }
 
+locals {
+  # Precondition conditions below, by index; count reads the same list.
+  wireless_checks = [
+    length(local.wireless_devices_with_invalid_controller_role) == 0,
+    length(local.wireless_controller_missing_ap_locations) == 0,
+    length(local.fabric_devices_with_anchor_ap_locations) == 0,
+    length(local.wireless_controller_missing_type) == 0,
+  ]
+}
+
+# Created only when a precondition fails.
 resource "terraform_data" "wireless_validation" {
+  count = alltrue(local.wireless_checks) ? 0 : 1
+
   lifecycle {
     precondition {
-      condition     = length(local.wireless_devices_with_invalid_controller_role) == 0
+      condition     = local.wireless_checks[0]
       error_message = local.wireless_invalid_controller_role_error
     }
     precondition {
-      condition     = length(local.wireless_controller_missing_ap_locations) == 0
+      condition     = local.wireless_checks[1]
       error_message = local.wireless_controller_missing_ap_locations_error
     }
     precondition {
-      condition     = length(local.fabric_devices_with_anchor_ap_locations) == 0
+      condition     = local.wireless_checks[2]
       error_message = local.fabric_anchor_ap_locations_error
     }
     precondition {
-      condition     = length(local.wireless_controller_missing_type) == 0
+      condition     = local.wireless_checks[3]
       error_message = local.wireless_controller_missing_type_error
     }
   }
@@ -450,7 +497,10 @@ resource "catalystcenter_assign_anchor_managed_ap_locations" "anchor_managed_ap_
   depends_on = [catalystcenter_assign_device_to_site.wireless_devices_to_site, catalystcenter_network_profile_for_sites_assignments.site_to_wireless_network_profile, catalystcenter_provision_devices.provision_devices, catalystcenter_provision_device.provision_device]
 }
 
+# Waits only when managed AP locations are assigned.
 resource "time_sleep" "wait_for_managed_ap_locations" {
+  count = length(catalystcenter_assign_managed_ap_locations.managed_ap_locations) + length(catalystcenter_assign_anchor_managed_ap_locations.anchor_managed_ap_locations) > 0 ? 1 : 0
+
   depends_on = [catalystcenter_assign_managed_ap_locations.managed_ap_locations, catalystcenter_assign_anchor_managed_ap_locations.anchor_managed_ap_locations]
 
   create_duration = "10s"

@@ -1,0 +1,1140 @@
+---
+
+catalyst_center: include('catalyst_center', required=False)
+defaults: any(required=False)
+---
+catalyst_center:
+  system_settings: include('system_settings', required=False)
+
+  sites: include('sites_root', required=False)
+
+  inventory: include('inventory', required=False)
+
+  fabric: include('fabric', required=False)
+
+  cli_templates: include('cli_templates', required=False)
+
+  feature_templates: include('feature_templates', required=False)
+
+  template_device_association: include('template_device_association', required=False)
+
+  wireless: include('wireless', required=False)
+
+  design: include('design', required=False)
+
+  lan_automation: include('lan_automation', required=False)
+
+design:
+  network_profiles: include('network_profiles', required=False)
+
+system_settings:
+  authentication_and_policy_servers: include('authentication_and_policy_servers', required=False)
+  external_authentication: include('external_authentication', required=False)
+
+external_authentication:
+  enabled: bool()
+  aaa_attribute: str(required=False)
+
+authentication_and_policy_servers:
+  ise: include('auth_policy_server_ise', required=False)
+  aaa: list(include('auth_policy_server_aaa'), required=False)
+
+auth_policy_server_ise:
+  ip_address: ip(version=4, type='address')
+  shared_secret: str()
+  shared_secret_version: int(min=1, required=False)
+  username: str()
+  password: str()
+  password_version: int(min=1, required=False)
+  fqdn: str()
+  pxgrid_enabled: bool(required=False)
+  use_catc_cert_for_pxgrid: bool(required=False)
+  retries: int(min=1, max=3)
+  timeout: int(min=2, max=20)
+  protocols: include('auth_server_protocols')
+
+auth_policy_server_aaa:
+  ip_address: ip(version=4, type='address')
+  shared_secret: str()
+  shared_secret_version: int(min=1, required=False)
+  retries: int(min=1, max=3)
+  timeout: int(min=2, max=20)
+  protocols: include('auth_server_protocols')
+
+auth_server_protocols: any(include('auth_server_protocols_radius'), include('auth_server_protocols_tacacs'))
+
+auth_server_protocols_radius:
+  radius: include('auth_server_radius')
+  tacacs: include('auth_server_tacacs', required=False)
+
+auth_server_protocols_tacacs:
+  tacacs: include('auth_server_tacacs')
+  radius: include('auth_server_radius', required=False)
+
+auth_server_tacacs:
+  port: int(min=1, max=65535, required=False)
+
+auth_server_radius:
+  authentication_port: int(min=1, max=65535, required=False)
+  accounting_port: int(min=1, max=65535, required=False)
+  enable_key_wrap: include('auth_server_radius_key_wrap', required=False)
+
+auth_server_radius_key_wrap:
+  encryption_key: str(min=16, max=16, required=False)
+  encryption_key_version: int(min=1, required=False)
+  message_key: str(min=20, max=20, required=False)
+  message_key_version: int(min=1, required=False)
+
+feature_templates:
+  wireless: include('feature_templates_wireless', required=False)
+
+feature_templates_wireless:
+  cleanair: list(include('ft_wireless_cleanair'), required=False, primary_key='name', ref_name='wireless_feature_template')
+  rrm_fra: list(include('ft_wireless_rrm_fra'), required=False, primary_key='name', ref_name='wireless_feature_template')
+
+ft_wireless_cleanair:
+  name: str(max=64, exclude="%&<>[]'/")
+  description: str(required=False)
+  radio_band: enum('2.4GHz', '5GHz', '6GHz')
+  enable: bool(required=False)
+  device_reporting: bool(required=False)
+  persistent_device_propagation: bool(required=False)
+  interferers: include('ft_wireless_cleanair_interferers', required=False)
+
+ft_wireless_cleanair_interferers:
+  ble_beacon: bool(required=False)
+  bluetooth_paging_inquiry: bool(required=False)
+  bluetooth_sco_acl: bool(required=False)
+  continuous_transmitter: bool(required=False)
+  generic_dect: bool(required=False)
+  generic_tdd: bool(required=False)
+  jammer: bool(required=False)
+  microwave_oven: bool(required=False)
+  motorola_canopy: bool(required=False)
+  si_fhss: bool(required=False)
+  spectrum_80211_fh: bool(required=False)
+  spectrum_80211_non_standard_channel: bool(required=False)
+  spectrum_802154: bool(required=False)
+  spectrum_inverted: bool(required=False)
+  super_ag: bool(required=False)
+  video_camera: bool(required=False)
+  wimax_fixed: bool(required=False)
+  wimax_mobile: bool(required=False)
+  xbox: bool(required=False)
+
+ft_wireless_rrm_fra:
+  name: str(max=64, exclude="%&<>[]'/")
+  radio_band: enum('2.4GHz_5GHz', '5GHz_6GHz')
+  fra_freeze: bool(required=False)
+  fra_status: bool(required=False)
+  fra_interval: int(min=1, max=24, required=False)
+  fra_sensitivity: enum('LOW', 'MEDIUM', 'HIGH', 'HIGHER', 'EVEN_HIGHER', 'SUPER_HIGH', required=False)
+
+authentication_template:
+  name: enum('Open Authentication', 'Closed Authentication', 'Low Impact')
+  dot1x_to_mab_fallback_timeout: int(min=3, max=120, required=False)
+  wake_on_lan: bool(required=False)
+  number_of_hosts: enum('Unlimited', 'Single', required=False)
+  bpdu_guard: bool(required=False)
+  authentication_order: enum('mac', 'dot1x', required=False)
+  pre_auth_acl: include('auth_template_pre_auth_acl', required=False)
+
+auth_template_pre_auth_acl:
+  enabled: bool(required=False)
+  implicit_action: enum('DENY', 'PERMIT', required=False)
+  description: str(required=False)
+  access_contracts: list(include('auth_template_acl_contract'), required=False)
+
+auth_template_acl_contract:
+  action: enum('PERMIT', 'DENY')
+  port: enum('domain', 'bootpc', 'bootps')
+  protocol: enum('TCP', 'UDP', 'TCP_UDP')
+
+sites_root:
+  global: include('sites_global_settings', required=False)
+  areas: list(include('site_area'), required=False, primary_key='name')
+
+sites_global_settings:
+  network_settings: include('global_network_settings', required=False)
+  cli_credentials: str(required=False, ref='cli_credential')
+  snmpv3_credentials: str(required=False, ref='snmpv3_credential')
+  snmpv2_read_credentials: str(required=False, ref='snmpv2_read_credential')
+  snmpv2_write_credentials: str(required=False, ref='snmpv2_write_credential')
+  https_read_credentials: str(required=False, ref='https_read_credential')
+  https_write_credentials: str(required=False, ref='https_write_credential')
+
+global_network_settings:
+  device_credentials: include('ns_device_credentials', required=False)
+  aaa_servers: list(include('ns_aaa_servers'), max=1, required=False, primary_key='name')
+  network: list(include('ns_network'), max=1, required=False, primary_key='name')
+  telemetry: list(include('ns_telemetry'), max=1, required=False, primary_key='name')
+  ip_pools: list(include('ns_ip_pool'), required=False, primary_key='name', ref_name='ip_pool')
+
+site_area:
+  name: str()
+  cli_credentials: str(required=False, ref='cli_credential')
+  snmpv3_credentials: str(required=False, ref='snmpv3_credential')
+  snmpv2_read_credentials: str(required=False, ref='snmpv2_read_credential')
+  snmpv2_write_credentials: str(required=False, ref='snmpv2_write_credential')
+  https_read_credentials: str(required=False, ref='https_read_credential')
+  https_write_credentials: str(required=False, ref='https_write_credential')
+  network_settings: include('site_network_settings', required=False)
+  map_archive_path: str(required=False)
+  areas: list(include('site_area'), required=False, primary_key='name')
+  buildings: list(include('site_building'), required=False, primary_key='name')
+
+site_building:
+  name: str()
+  latitude: num(required=False)
+  longitude: num(required=False)
+  address: str(required=False)
+  country: str()
+  cli_credentials: str(required=False, ref='cli_credential')
+  snmpv3_credentials: str(required=False, ref='snmpv3_credential')
+  snmpv2_read_credentials: str(required=False, ref='snmpv2_read_credential')
+  snmpv2_write_credentials: str(required=False, ref='snmpv2_write_credential')
+  https_read_credentials: str(required=False, ref='https_read_credential')
+  https_write_credentials: str(required=False, ref='https_write_credential')
+  network_settings: include('site_network_settings', required=False)
+  floors: list(include('site_floor'), required=False, primary_key='name')
+
+site_floor:
+  name: str()
+  floor_number: int(required=False)
+  height: num(required=False)
+  length: num(required=False)
+  width: num(required=False)
+  rf_model: enum('Cubes And Walled Offices', 'Drywall Office Only', 'Indoor High Ceiling', 'Outdoor Open Space', 'Free Space', required=False)
+  units_of_measure: enum('feet', 'meters', required=False)
+  cli_credentials: str(required=False, ref='cli_credential')
+  snmpv3_credentials: str(required=False, ref='snmpv3_credential')
+  snmpv2_read_credentials: str(required=False, ref='snmpv2_read_credential')
+  snmpv2_write_credentials: str(required=False, ref='snmpv2_write_credential')
+  https_read_credentials: str(required=False, ref='https_read_credential')
+  https_write_credentials: str(required=False, ref='https_write_credential')
+  network_settings: include('site_network_settings', required=False)
+  image_path: str(required=False)
+  planned_access_points: list(include('site_planned_access_point'), required=False, primary_key='name')
+
+site_planned_access_point:
+  name: str()
+  ap_type: str()
+  position_x: num()
+  position_y: num()
+  position_z: num()
+  mac_address: str(required=False)
+  radios: list(include('site_planned_access_point_radio'))
+
+site_planned_access_point_radio:
+  band: enum('2.4', '5', '6')
+  channel: int(required=False)
+  tx_power: int()
+  antenna_name: str(required=False)
+  antenna_azimuth: int()
+  antenna_elevation: int()
+
+site_network_settings:
+  aaa_servers: list(include('ns_aaa_servers'), max=1, required=False, primary_key='name')
+  network: list(include('ns_network'), max=1, required=False, primary_key='name')
+  telemetry: list(include('ns_telemetry'), max=1, required=False, primary_key='name')
+  wireless: include('site_wireless_settings', required=False)
+  ip_pools_reservations: list(include('ns_ip_pool_reservation'), required=False, primary_key='name', ref_name='ip_pool_reservation')
+
+site_wireless_settings:
+  flexconnect_settings: any(required=False)
+  cmx: any(required=False)
+  security_settings: any(required=False)
+  ssids: list(include('site_wireless_ssid'), required=False, primary_key='name')
+
+site_wireless_ssid:
+  name: str()
+  wlan_profile_name: str(required=False)
+  wlan_type: enum('Enterprise', 'Guest', required=False)
+  ssid_radio_type: str(required=False)
+  enabled: bool(required=False)
+  broadcast_ssid: bool(required=False)
+  auth_type: enum('WPA2_ENTERPRISE', 'WPA2_PERSONAL', 'OPEN', 'WPA3_ENTERPRISE', 'WPA3_PERSONAL', 'WPA2_WPA3_PERSONAL', 'WPA2_WPA3_ENTERPRISE', 'OPEN_SECURED', required=False)
+  l3_auth_type: enum('open', 'web_auth', required=False)
+
+ns_device_credentials:
+  preserve_unmanaged_global: bool(required=False)
+  cli_credentials: list(include('ns_cli_credential'), required=False, primary_key='name', ref_name='cli_credential')
+  https_read_credentials: list(include('ns_https_credential'), required=False, primary_key='name', ref_name='https_read_credential')
+  https_write_credentials: list(include('ns_https_credential'), required=False, primary_key='name', ref_name='https_write_credential')
+  snmpv3_credentials: list(include('ns_snmpv3_credential'), required=False, primary_key='name', ref_name='snmpv3_credential')
+  snmpv2_read_credentials: list(include('ns_snmpv2_read_credential'), required=False, primary_key='name', ref_name='snmpv2_read_credential')
+  snmpv2_write_credentials: list(include('ns_snmpv2_write_credential'), required=False, primary_key='name', ref_name='snmpv2_write_credential')
+
+ns_cli_credential:
+  name: str()
+  username: str()
+  password: str()
+  password_version: int(min=1, required=False)
+  enable: str(required=False)
+  enable_version: int(min=1, required=False)
+
+ns_https_credential:
+  name: str()
+  username: str()
+  password: str()
+  password_version: int(min=1, required=False)
+  port: int(min=1, max=65535, required=False)
+
+ns_snmpv3_credential:
+  name: str()
+  auth_type: enum('SHA', 'MD5', 'SHA256', required=False)
+  privacy_type: enum('AES256', 'AES192', 'AES128', required=False)
+  snmp_mode: enum('AUTHPRIV', 'AUTHNOPRIV', 'NOAUTHNOPRIV')
+  username: str()
+  auth_password: str()
+  auth_password_version: int(min=1, required=False)
+  privacy_password: str()
+  privacy_password_version: int(min=1, required=False)
+
+ns_snmpv2_read_credential:
+  name: str()
+  read_community: str()
+  read_community_version: int(min=1, required=False)
+
+ns_snmpv2_write_credential:
+  name: str()
+  write_community: str()
+  write_community_version: int(min=1, required=False)
+
+ns_aaa_servers:
+  name: str()
+  network_aaa: include('ns_aaa_config', required=False)
+  client_and_endpoint_aaa: include('ns_aaa_config', required=False)
+
+ns_aaa_config:
+  server_type: enum('ISE', 'AAA')
+  protocol: enum('TACACS', 'RADIUS')
+  primary_ip: ip(required=False, type='address')
+  secondary_ip: ip(required=False, type='address')
+  pan: ip(required=False, type='address')
+  shared_secret: str(required=False)
+  shared_secret_version: int(min=1, required=False)
+
+ns_network:
+  name: str()
+  dhcp_servers: list(ip(type='address'), required=False, ordered=True)
+  domain_name: str(required=False)
+  banner: str(required=False)
+  dns_servers: list(ip(type='address'), max=2, required=False, ordered=True)
+  timezone: str(required=False)
+  ntp_servers: list(ip(type='address'), max=2, required=False, ordered=True)
+
+ns_telemetry:
+  name: str()
+  wired_data_collection: bool(required=False)
+  wireless_telemetry: bool(required=False)
+  enable_netflow_collector_on_devices: bool(required=False)
+  catalyst_center_as_network_collector: bool(required=False)
+  netflow_collector_ip_address: ip(required=False, type='address')
+  netflow_collector_port: int(min=1, max=65535, required=False)
+  snmp_servers: list(ip(type='address'), required=False)
+  syslog_servers: list(ip(type='address'), required=False)
+  catalyst_center_as_snmp_server: bool(required=False)
+  catalyst_center_as_syslog_server: bool(required=False)
+
+ns_ip_pool:
+  name: str()
+  ip_address_space: enum('IPv4', 'IPv6', required=False)
+  ip_pool_cidr: ip(type='network')
+  type: enum('Generic', 'Tunnel', required=False)
+  gateway: str(required=False)
+  dhcp_servers: list(ip(type='address'), required=False, ordered=True)
+  dns_servers: list(ip(type='address'), required=False, ordered=True)
+
+ns_ip_pool_reservation:
+  name: str()
+  global_pool: str(min=1, ref='ip_pool')
+  prefix_length: int(min=1, max=128)
+  subnet: ip(type='address')
+  gateway: ip(required=False, type='address')
+  ipv6_global_pool: str(required=False, ref='ip_pool')
+  ipv6_prefix_length: int(min=1, max=128, required=False)
+  ipv6_subnet: ip(version=6, required=False, type='address')
+  ipv6_gateway: ip(version=6, required=False, type='address')
+  ipv6_dhcp_servers: list(ip(version=6, type='address'), required=False, ordered=True)
+  ipv6_dns_servers: list(ip(version=6, type='address'), required=False, ordered=True)
+  type: enum('Generic', 'LAN', 'WAN', 'Management', 'Service', required=False)
+  dhcp_servers: list(ip(type='address'), required=False, ordered=True)
+  dns_servers: list(ip(type='address'), required=False, ordered=True)
+
+inventory:
+  tags: list(include('inv_tag'), required=False, primary_key='name')
+  devices: list(include('inv_device'), required=False, primary_key='name')
+  discovery: list(include('inv_discovery'), required=False, primary_key='name')
+
+inv_tag:
+  name: str()
+  description: str(required=False)
+
+inv_device:
+  name: str(min=1, matches=r'.*\S.*')
+  fqdn_name: str(required=False)
+  device_ip: ip(required=False, type='address')
+  pid: any(str(), null(), required=False)
+  serial_number: any(str(), null(), required=False)
+  state: enum('INIT', 'PNP', 'ASSIGN', 'PROVISION', 'REPROVISION', 'MARK_FOR_REPLACEMENT', required=False)
+  device_role: enum('ACCESS', 'CORE', 'DISTRIBUTION', 'BORDER ROUTER', required=False)
+  role_source: enum('AUTO', 'MANUAL', required=False)
+  clean_up_config: bool(required=False)
+  site: str()
+  type: enum('AccessPoint', 'WirelessController', required=False)
+  rf_profile: str(required=False)
+  access_point: include('inv_device_access_point', required=False)
+  planned_access_point: str(required=False)
+  wireless_management: include('inv_device_wireless_management', required=False)
+  image_name: str(required=False)
+  image_id: str(required=False)
+  image_skip: bool(required=False)
+  interfaces: list(include('inv_device_interface'), required=False, primary_key='name')
+  enable_wireless: bool(required=False)
+  enable_rolling_ap_upgrade: bool(required=False)
+  ap_reboot_percentage: enum(5, 15, 25, required=False)
+  primary_managed_ap_locations: list(str(), required=False)
+  secondary_managed_ap_locations: list(str(), required=False)
+  managed_ap_locations: list(str(), required=False)
+  anchor_managed_ap_locations: list(str(), required=False)
+  stack: include('inv_device_stack', required=False)
+  svl: include('inv_device_svl', required=False)
+  port_channels: list(include('inv_device_port_channel'), required=False)
+  tags: list(str(), required=False)
+  rma: include('inv_device_rma', required=False)
+
+inv_device_rma:
+  action: enum('MARK_FOR_REPLACEMENT', 'REPLACE')
+  replacement_serial_number: str(required=False)
+
+inv_device_access_point:
+  configuration: str(required=False)
+  manage_hostname: bool(required=False)
+
+inv_device_wireless_management:
+  ip_address: ip(type='address')
+  subnet_mask: ip(type='address')
+  gateway: ip(type='address')
+  vlan_id: int(min=1, max=4094, required=False)
+  interface_name: str()
+
+inv_device_interface:
+  name: str()
+  vlan_id: int(min=1, max=4094)
+  ip_address: ip(required=False, type='address')
+  netmask: int(min=1, max=30, required=False)
+  gateway: ip(required=False, type='address')
+  lag_or_port_number: int(required=False)
+
+inv_device_stack:
+  top_of_stack_serial_number: str()
+  cabling_scheme: enum('1A', '1B')
+
+inv_device_svl:
+  domain: int(min=1, max=255)
+  members: list(include('inv_device_svl_member'), min=2, max=2)
+  svl_links: list(include('inv_device_svl_link'), min=1)
+  dad_link: include('inv_device_svl_link', required=False)
+
+inv_device_svl_member:
+  serial_number: str(min=1, matches=r'^[^\s,]+$')
+  role: enum('ACTIVE', 'STANDBY')
+
+inv_device_svl_link:
+  active_interface: str(min=1, matches=r'.*\S.*')
+  standby_interface: str(min=1, matches=r'.*\S.*')
+
+inv_device_port_channel:
+  id: int()
+  connected_device_type: enum('TRUNK', 'EXTENDED_NODE')
+  protocol: enum('ON', 'LACP', 'PAGP', required=False)
+  description: str(required=False)
+  interface_names: list(str())
+  native_vlan_id: int(min=1, max=4094, required=False)
+  allowed_vlan_ranges: str(required=False)
+
+inv_discovery:
+  name: str()
+  type: enum('Single', 'Range', 'Multi Range', 'CDP', 'LLDP', 'CIDR', required=False)
+  global_credential_list: list(str(), required=False)
+  ip_address_list: str(required=False)
+  preferred_mgmt_ip_method: enum('UseLoopBack', 'None', required=False)
+  protocol_order: enum('SSH', 'Telnet', 'SSH,Telnet', 'Telnet,SSH', required=False)
+  time_out: int(required=False)
+  cdp_level: int(required=False)
+  lldp_level: int(required=False)
+  enable_password_list: list(str(), required=False)
+  ip_filter_list: list(str(), required=False)
+  netconf_port: str(required=False)
+  retry: int(required=False)
+  user_name_list: list(str(), required=False)
+  create_per_site: bool(required=False)
+
+fabric:
+  l3_virtual_networks: list(include('fabric_l3_vn'), required=False, primary_key='name', ref_name='l3_virtual_network')
+  authentication_templates: list(include('authentication_template'), required=False, primary_key='name')
+  transits: list(include('fabric_transit'), required=False, primary_key='name')
+  fabric_sites: list(include('fabric_site'), required=False, primary_key='name')
+  extranet_policies: list(include('fabric_extranet_policy'), required=False, primary_key='name')
+
+fabric_l3_vn:
+  name: str()
+  anchor_site: str(required=False)
+
+fabric_transit:
+  create_per_site: bool(required=False)
+  name: str()
+  type: enum('IP_BASED_TRANSIT', 'SDA_LISP_PUB_SUB_TRANSIT', 'SDA_LISP_BGP_TRANSIT')
+  routing_protocol_name: enum('BGP', required=False)
+  autonomous_system_number: int(min=1, max=4294967295, required=False)
+  multicast_over_sda_transit: bool(required=False)
+  control_plane_devices: list(str(), required=False)
+
+fabric_site:
+  name: str()
+  fabric_devices: list(include('fabric_device'), required=False, primary_key='name')
+  authentication_template_name: enum('No Authentication', 'Open Authentication', 'Closed Authentication', 'Low Impact', required=False)
+  authentication_template: include('authentication_template', required=False)
+  pub_sub_enabled: bool(required=False)
+  reconfigure: bool(required=False)
+  l3_virtual_networks: list(str(min=1, ref='l3_virtual_network'), required=False)
+  l2_virtual_networks: list(include('fabric_site_l2_vn'), required=False, primary_key='name')
+  anycast_gateways: list(include('fabric_site_anycast_gw'), required=False, primary_key='ip_pool_name')
+  wireless_ssids: list(include('fabric_site_wireless_ssid'), required=False, primary_key='name')
+  fabric_zones: list(include('fabric_site_zone'), required=False, primary_key='name')
+  multicast: include('fabric_site_multicast', required=False)
+
+fabric_site_l2_vn:
+  name: str()
+  vlan_name: str(required=False)
+  vlan_id: int(min=2, max=4093, required=False)
+  traffic_type: enum('DATA', 'VOICE', required=False)
+  fabric_enabled_wireless: bool(required=False)
+  wireless_flooding_enabled: bool(required=False)
+  associated_l3_virtual_network_name: str(required=False)
+
+fabric_site_anycast_gw:
+  ip_pool_name: str(min=1, matches=r'.*\S.*', ref='ip_pool_reservation')
+  pool_type: any(enum('EXTENDED_NODE', 'FABRIC_AP'), null(), required=False)
+  auto_generate_vlan_name: bool(required=False)
+  vlan_name: str(required=False)
+  vlan_id: int(min=2, max=4093, required=False)
+  security_group_name: str(required=False)
+  ip_directed_broadcast: bool(required=False)
+  intra_subnet_routing_enabled: bool(required=False)
+  multiple_ip_to_mac_addresses: bool(required=False)
+  supplicant_based_extended_node_onboarding: bool(required=False)
+  group_based_policy_enforcement_enabled: bool(required=False)
+  layer2_flooding: bool(required=False)
+  wireless_flooding_enabled: bool(required=False)
+  traffic_type: enum('DATA', 'VOICE', required=False)
+  critical_pool: bool(required=False)
+  wireless_pool: bool(required=False)
+  tcp_mss_adjustment: int(min=500, max=1440, required=False)
+  l3_virtual_network: str(required=False)
+  additional_ip_pools: list(include('fabric_site_anycast_additional_ip_pool'), required=False, primary_key='name')
+
+fabric_site_anycast_additional_ip_pool:
+  name: str(ref='ip_pool_reservation')
+  order: int(min=2, max=5)
+
+fabric_site_wireless_ssid:
+  name: str()
+  vlan_name: str()
+  security_group_name: str(required=False)
+
+fabric_site_zone:
+  name: str()
+  authentication_template_name: enum('No Authentication', 'Open Authentication', 'Closed Authentication', 'Low Impact', required=False)
+  l3_virtual_networks: list(str(ref='l3_virtual_network'), required=False)
+  l2_virtual_networks: list(str(), required=False)
+  anycast_gateways: list(str(), required=False)
+
+fabric_site_multicast:
+  replication_mode: enum('NATIVE_MULTICAST', 'HEADEND_REPLICATION', required=False)
+  wireless_multicast_enabled: bool(required=False)
+  virtual_networks: list(include('fabric_multicast_vn'), required=False, primary_key='name')
+
+fabric_multicast_vn:
+  name: str()
+  ip_pool_name: str()
+  ipv4_ssm_ranges: list(str(), required=False)
+  multicast_rps: list(include('fabric_multicast_rp'), required=False, primary_key='name')
+
+fabric_multicast_rp:
+  name: str()
+  rp_location: enum('FABRIC', 'EXTERNAL')
+  ipv4_address: ip(required=False, type='address')
+  ipv6_address: ip(version=6, required=False, type='address')
+  is_default_v4_rp: bool(required=False)
+  is_default_v6_rp: bool(required=False)
+  fabric_rps: list(str(), required=False)
+  ipv4_asm_ranges: list(str(), required=False)
+  ipv6_asm_ranges: list(str(), required=False)
+
+fabric_device:
+  name: str(min=1, matches=r'.*\S.*')
+  fabric_roles: list(enum('BORDER_NODE', 'CONTROL_PLANE_NODE', 'EDGE_NODE', 'WIRELESS_CONTROLLER_NODE', 'EMBEDDED_WIRELESS_CONTROLLER_NODE', 'EXTENDED_NODE', 'POLICY_EXTENDED_NODE'), required=False)
+  border_types: list(enum('LAYER_2', 'LAYER_3'), required=False)
+  sda_transit: str(required=False)
+  affinity_id_prime: int(min=0, max=2147483647, required=False)
+  affinity_id_decider: int(min=0, max=2147483647, required=False)
+  connected_to_internet: bool(required=False)
+  multicast_over_transit: bool(required=False)
+  import_external_routes: bool(required=False)
+  default_exit: bool(required=False)
+  border_priority: int(min=1, max=9, required=False)
+  prepend_autonomous_system_count: int(min=1, max=10, required=False)
+  local_autonomous_system_number: int(min=1, max=4294967295, required=False)
+  external_domain_routing_protocol_name: enum('BGP', required=False)
+  external_handoff_pool: str(required=False)
+  l2_handoffs: include('fabric_device_l2_handoffs', required=False)
+  l3_handoffs: list(include('fabric_device_l3_handoff'), required=False)
+  port_assignments: include('fabric_device_port_assignments', required=False)
+
+fabric_device_l2_handoffs:
+  l2_without_anycast_gateway: include('fabric_l2_handoff_no_gw', required=False)
+  l2_with_anycast_gateway: list(include('fabric_l2_handoff_with_gw'), required=False, primary_key='ip_pool_name')
+
+fabric_l2_handoff_no_gw:
+  vlans: list(include('fabric_l2_handoff_vlan'), required=False, primary_key='name')
+  interfaces: list(str(), required=False)
+
+fabric_l2_handoff_vlan:
+  name: str()
+  external_vlan: int(min=2, max=4094, required=False)
+
+fabric_l2_handoff_with_gw:
+  l3_virtual_network: str()
+  ip_pool_name: str()
+  external_vlan: int(min=2, max=4094, required=False)
+  interfaces: list(str(), required=False)
+
+fabric_device_l3_handoff:
+  ip_transit_name: str()
+  interfaces: list(include('fabric_l3_handoff_interface'), primary_key='name')
+
+fabric_l3_handoff_interface:
+  name: str()
+  virtual_networks: list(include('fabric_l3_handoff_vn'), primary_key='name')
+
+fabric_l3_handoff_vn:
+  name: str()
+  local_ip_address: ip(required=False, type='interface')
+  peer_ip_address: ip(required=False, type='interface')
+  peer_ipv6_address: ip(version=6, required=False, type='interface')
+  local_ipv6_address: ip(version=6, required=False, type='interface')
+  tcp_mss_adjustment: int(min=500, max=1440, required=False)
+  vlan: int(min=2, max=4093)
+
+fabric_device_port_assignments:
+  interfaces: list(include('fabric_device_port_assignment'), required=False)
+  port_channels: list(include('inv_device_port_channel'), required=False)
+
+fabric_device_port_assignment:
+  interface_name: str(required=False)
+  interfaces_range: regex('^[A-Za-z]+\\d+(/\\d+)+-\\d+(/\\d+)+$', required=False)
+  interface_description: str(required=False)
+  connected_device_type: enum('USER_DEVICE', 'ACCESS_POINT', 'TRUNKING_DEVICE', 'AUTHENTICATOR_SWITCH', 'SUPPLICANT_BASED_EXTENDED_NODE')
+  data_vlan_name: str(required=False)
+  voice_vlan_name: str(required=False)
+  security_group_name: str(required=False)
+  authenticate_template_name: enum('No Authentication', 'Open Authentication', 'Closed Authentication', 'Low Impact', required=False)
+
+fabric_extranet_policy:
+  name: str()
+  provider_virtual_network: str()
+  subscriber_virtual_networks: list(str())
+  fabric_sites: list(str(), required=False)
+
+cli_templates:
+  projects: list(include('tpl_project'), required=False, primary_key='name')
+  tags: list(include('tpl_tag'), required=False, primary_key='name')
+
+tpl_tag:
+  name: str()
+  description: str(required=False)
+
+tpl_project:
+  name: str()
+  description: str(required=False)
+  onboarding_templates: list(include('tpl_template'), required=False, primary_key='name', ref_name='cli_template')
+  dayn_templates: list(include('tpl_template'), required=False, primary_key='name', ref_name='cli_template')
+  composite_templates: list(include('tpl_template'), required=False, primary_key='name', ref_name='cli_template')
+
+tpl_template:
+  name: str()
+  description: str(max=255, required=False)
+  language: enum('JINJA', 'VELOCITY', required=False)
+  device_types: list(include('tpl_device_type'), min=1)
+  software_type: str()
+  software_version: str(required=False)
+  variables: list(include('tpl_variable'), required=False, primary_key='name')
+  tags: list(str(), required=False)
+  containing_templates: list(str(ref='cli_template'), required=False, ordered=True)
+  composite: bool(required=False)
+  redeploy_template: enum('ALWAYS', 'NEVER', 'ON_CHANGE', required=False)
+  deployment_timeout: int(min=10, max=86400, required=False)
+  skip_unreachable_targets: bool(required=False)
+  copying_config: bool(required=False)
+  force_push_template: bool(required=False)
+
+tpl_device_type:
+  product_family: str()
+  product_series: str(required=False)
+  product_type: str(required=False)
+
+tpl_variable:
+  not_param: bool(required=False)
+  param_array: bool(required=False)
+  selection_type: enum('SINGLE_SELECT', 'MULTI_SELECT', required=False)
+  data_values: map(str(), key=str(), required=False)
+  name: str()
+  binding: str(required=False)
+  field_name: str(required=False)
+  required: bool(required=False)
+  data_type: enum('STRING', 'INTEGER', 'IPADDRESS', 'MACADDRESS', 'SECTIONDIVIDER')
+  hint_text: str(required=False)
+  default_value: str(required=False)
+  additional_info: str(required=False)
+
+template_device_association:
+  deploy_order: enum('BEFORE_FABRIC', 'AFTER_FABRIC', required=False)
+  templates: list(include('template_device_association_template'), required=False, primary_key='project_name,name')
+
+template_device_association_template:
+  name: str()
+  project_name: str()
+  unmanaged: bool(required=False)
+  type: enum('DAYN', 'COMPOSITE', 'ONBOARDING', required=False)
+  state: enum('ALWAYS', 'NEVER', 'ON_CHANGE', required=False)
+  deploy_order: enum('BEFORE_FABRIC', 'AFTER_FABRIC', required=False)
+  skip_unreachable_targets: bool(required=False)
+  variables: include('template_device_association_variables', required=False)
+  devices: list(include('template_device_association_device'), required=False, primary_key='name')
+
+template_device_association_variables:
+  type: enum('csv', 'local')
+  name: str(required=False)
+  values: list(include('tpl_prov_variable'), required=False, unique='template_name,name')
+
+template_device_association_device:
+  name: str()
+  state: enum('ALWAYS', 'NEVER', 'ON_CHANGE', required=False)
+  deploy_order: enum('BEFORE_FABRIC', 'AFTER_FABRIC', required=False)
+  copying_config: bool(required=False)
+  force_push_template: bool(required=False)
+  variables: include('template_device_association_variables', required=False)
+
+tpl_prov_variable:
+  name: str()
+  value: any(str(), list(str()))
+  template_name: str(required=False)
+
+wireless:
+  ssids: list(include('wireless_ssid'), required=False, primary_key='name', ref_name='ssid')
+  security_settings: include('wireless_security_settings', required=False)
+  access_point_configurations: list(include('wireless_access_point_configuration'), required=False, primary_key='name')
+  rf_profiles: list(include('wireless_rf_profile'), required=False, primary_key='name', ref_name='rf_profile')
+  interfaces: list(include('wireless_interface'), required=False, primary_key='name', ref_name='wireless_interface', ref_implicit='management')
+  dot11be_profiles: list(include('wireless_dot11be_profile'), required=False, primary_key='name')
+  ap_profiles: list(include('wireless_ap_profile'), required=False, primary_key='name', ref_name='ap_profile', ref_implicit='default-ap-profile')
+  power_profiles: list(include('wireless_power_profile'), required=False, primary_key='name')
+  anchor_groups: list(include('wireless_anchor_group'), required=False, primary_key='name')
+
+wireless_security_settings:
+  pre_auth_acls: list(include('wireless_pre_auth_acl'), required=False, primary_key='name')
+
+wireless_pre_auth_acl:
+  name: str()
+  acl_name: str(required=False)
+  ipv6_enabled: bool(required=False)
+  include_auto_generated_rules: bool(required=False)
+  walled_garden_urls: list(str(), required=False)
+  rules: list(include('wireless_pre_auth_acl_rule'), ordered=True)
+
+wireless_pre_auth_acl_rule:
+  protocol: str()
+  source_address: ip(type='address')
+  source_prefix: int(min=0, max=128, required=False)
+  destination_address: ip(type='address')
+  destination_prefix: int(min=0, max=128, required=False)
+  source_ports: str(required=False)
+  destination_ports: str(required=False)
+
+wireless_access_point_configuration:
+  name: str()
+  access_points: list(str(), required=False)
+  admin_status: bool(required=False)
+  led_status: bool(required=False)
+  led_brightness_level: int(min=1, max=8, required=False)
+  failover_priority: enum('LOW', 'MEDIUM', 'HIGH', 'CRITICAL', required=False)
+  ap_mode: enum('LOCAL', 'MONITOR', 'SNIFFER', 'BRIDGE', required=False)
+  location: str(required=False)
+  is_assigned_site_as_location: bool(required=False)
+  primary_controller_name: str(required=False)
+  primary_ip_address: ip(required=False, type='address')
+  secondary_controller_name: str(required=False)
+  secondary_ip_address: ip(required=False, type='address')
+  tertiary_controller_name: str(required=False)
+  tertiary_ip_address: ip(required=False, type='address')
+  radios: list(any(), required=False)
+
+wireless_interface:
+  name: str()
+  vlan_id: int(min=1, max=4094)
+
+wireless_dot11be_profile:
+  name: str()
+  ofdma_down_link: bool(required=False)
+  ofdma_up_link: bool(required=False)
+  mu_mimo_down_link: bool(required=False)
+  mu_mimo_up_link: bool(required=False)
+  ofdma_multi_ru: bool(required=False)
+
+wireless_power_profile:
+  name: str(max=128)
+  description: str(max=128, required=False)
+  rules: list(include('wireless_power_profile_rule'), required=False)
+
+wireless_power_profile_rule:
+  interface_type: enum('ETHERNET', 'RADIO', 'USB')
+  interface_id: enum('GIGABITETHERNET0', 'GIGABITETHERNET1', 'LAN1', 'LAN2', 'LAN3', '6GHZ', '5GHZ', 'SECONDARY_5GHZ', '2_4GHZ', 'USB0')
+  parameter_type: enum('SPEED', 'SPATIALSTREAM', 'STATE')
+  parameter_value: enum('5000MBPS', '2500MBPS', '1000MBPS', '100MBPS', 'EIGHT_BY_EIGHT', 'FOUR_BY_FOUR', 'THREE_BY_THREE', 'TWO_BY_TWO', 'ONE_BY_ONE', 'DISABLE')
+
+wireless_anchor_group:
+  name: str(max=32)
+  mobility_anchors: list(include('wireless_anchor_group_anchor'), primary_key='device_name')
+
+wireless_anchor_group_anchor:
+  device_name: str()
+  ip_address: ip(type='address')
+  anchor_priority: enum('PRIMARY', 'SECONDARY', 'TERTIARY')
+  managed_anchor_wlc: bool()
+  peer_device_type: enum('IOS-XE', 'AIREOS', required=False)
+  mac_address: str(required=False)
+  mobility_group_name: str(max=31, required=False)
+  private_ip: ip(required=False, type='address')
+
+wireless_ap_profile:
+  name: str(max=32)
+  description: str(max=241, required=False)
+  rf_profile: str(required=False)
+  remote_worker_enabled: bool(required=False)
+  auth_type: enum('NO-AUTH', 'EAP-TLS', 'EAP-PEAP', 'EAP-FAST', required=False)
+  dot1x_username: str(min=1, max=32, required=False)
+  dot1x_password: str(max=120, required=False)
+  dot1x_password_version: int(min=1, required=False)
+  ssh_enabled: bool(required=False)
+  telnet_enabled: bool(required=False)
+  management_user_name: str(min=1, max=32, required=False)
+  management_password: str(max=120, required=False)
+  management_password_version: int(min=1, required=False)
+  management_enable_password: str(max=120, required=False)
+  management_enable_password_version: int(min=1, required=False)
+  cdp_state: bool(required=False)
+  awips_enabled: bool(required=False)
+  awips_forensic_enabled: bool(required=False)
+  rogue_detection: bool(required=False)
+  rogue_detection_min_rssi: int(min=-128, max=-70, required=False)
+  rogue_detection_transient_interval: int(required=False)
+  rogue_detection_report_interval: int(min=10, max=300, required=False)
+  pmf_denial_enabled: bool(required=False)
+  mesh_enabled: bool(required=False)
+  bridge_group_name: str(max=10, required=False)
+  backhaul_client_access: bool(required=False)
+  range: int(min=150, max=132000, required=False)
+  country_code: str(required=False)
+  time_zone: enum('Not Configured', 'Controller', 'Delta from Controller', required=False)
+  time_zone_offset_hour: int(min=-12, max=14, required=False)
+  time_zone_offset_minutes: int(min=0, max=59, required=False)
+  client_limit: int(min=0, max=1200, required=False)
+  ghz5_backhaul_data_rates: enum('auto', '802.11abg', '802.11ac', '802.11ax', '802.11n', required=False)
+  ghz24_backhaul_data_rates: enum('auto', '802.11abg', '802.11ax', '802.11n', required=False)
+  rap_downlink_backhaul: enum('5 GHz', '2.4 GHz', required=False)
+  power_profile: str(required=False)
+  calendar_power_profiles: list(include('wireless_ap_profile_calendar_power_profile'), required=False)
+
+wireless_ap_profile_calendar_power_profile:
+  power_profile: str()
+  scheduler_type: enum('DAILY', 'WEEKLY', 'MONTHLY')
+  scheduler_start_time: str()
+  scheduler_end_time: str()
+  scheduler_day: list(enum('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'), required=False)
+  scheduler_date: list(str(), required=False)
+
+wireless_ssid:
+  name: str()
+  auth_type: enum('WPA2_ENTERPRISE', 'WPA2_PERSONAL', 'OPEN', 'WPA3_ENTERPRISE', 'WPA3_PERSONAL', 'WPA2_WPA3_PERSONAL', 'WPA2_WPA3_ENTERPRISE', 'OPEN_SECURED')
+  wlan_type: enum('Enterprise', 'Guest')
+  aaa_override: bool(required=False)
+  acct_servers: list(ip(type='address'), required=False, ordered=True)
+  acl_name: str(required=False)
+  pre_auth_acl: str(required=False)
+  ap_beacon_protection: bool(required=False)
+  auth_key8021x: bool(required=False)
+  auth_key8021x_plus_ft: bool(required=False)
+  auth_key8021x_sha256: bool(required=False)
+  auth_key_easy_psk: bool(required=False)
+  auth_key_easy_psk_sha256: bool(required=False)
+  auth_key_owe: bool(required=False)
+  auth_key_psk: bool(required=False)
+  auth_key_psk_plus_ft: bool(required=False)
+  auth_key_sae: bool(required=False)
+  auth_key_sae_ext: bool(required=False)
+  auth_key_sae_ext_plus_ft: bool(required=False)
+  auth_key_sae_plus_ft: bool(required=False)
+  auth_key_suite_b1921x: bool(required=False)
+  auth_key_suite_b1x: bool(required=False)
+  auth_server: enum('auth_ise', 'auth_external', 'auth_internal', required=False)
+  auth_servers: list(ip(type='address'), required=False, ordered=True)
+  basic_service_set_client_idle_timeout: int(min=15, max=100000, required=False)
+  basic_service_set_max_idle: bool(required=False)
+  broadcast_ssid: bool(required=False)
+  cckm: bool(required=False)
+  cckm_tsf_tolerance: any(int(min=100, max=5000), int(min=0, max=0), required=False)
+  client_exclusion: bool(required=False)
+  client_exclusion_timeout: int(min=0, max=2147483647, required=False)
+  client_rate_limit: any(int(min=8000, max=100000000000), int(min=0, max=0), required=False)
+  coverage_hole_detection: bool(required=False)
+  directed_multicast_service: bool(required=False)
+  egress_qos: enum('PLATINUM', 'SILVER', 'GOLD', 'BRONZE', required=False)
+  enabled: bool(required=False)
+  external_auth_ip_address: str(required=False)
+  fast_lane: bool(required=False)
+  fast_transition: enum('ADAPTIVE', 'DISABLE', 'ENABLE', required=False)
+  fast_transition_over_the_distributed_system: bool(required=False)
+  ghz24_policy: enum('dot11-g-only', 'dot11-bg-only', required=False)
+  ghz6_policy_client_steering: bool(required=False)
+  hex: bool(required=False)
+  ingress_qos: enum('PLATINUM-UP', 'SILVER-UP', 'GOLD-UP', 'BRONZE-UP', required=False)
+  l3_auth_type: enum('open', 'web_auth', required=False)
+  mac_filtering: bool(required=False)
+  mft_client_protection: enum('OPTIONAL', 'DISABLED', 'REQUIRED', required=False)
+  multi_psk_settings: list(include('wireless_multi_psk'), required=False)
+  nas_options: list(str(), required=False)
+  neighbor_list: bool(required=False)
+  open_ssid: bool(required=False)
+  passphrase: str(required=False)
+  passphrase_version: int(min=1, required=False)
+  policy_profile_name: str(required=False)
+  posturing: bool(required=False)
+  profile_name: str(required=False)
+  protected_management_frame: enum('REQUIRED', 'DISABLED', 'OPTIONAL', required=False)
+  radius_profiling: bool(required=False)
+  random_mac_filter: bool(required=False)
+  rsn_cipher_suite_ccmp128: bool(required=False)
+  rsn_cipher_suite_gcmp128: bool(required=False)
+  rsn_cipher_suite_ccmp256: bool(required=False)
+  rsn_cipher_suite_gcmp256: bool(required=False)
+  session_timeout: any(int(min=1, max=86400), int(min=0, max=0), required=False)
+  session_timeout_enable: bool(required=False)
+  sleeping_client: bool(required=False)
+  sleeping_client_timeout: int(min=10, max=43200, required=False)
+  ssid_radio_type: enum('Triple Band', '5GHz', '2.4GHz', '6GHz', '2.4GHz and 5GHz', '2.4GHz and 6GHz', '5GHz and 6GHz', required=False)
+  web_passthrough: bool(required=False)
+  wlan_band_select: bool(required=False)
+
+wireless_multi_psk:
+  passphrase_version: int(min=1, required=False)
+  priority: any(int(min=0), regex('^[0-9]+$'))
+  passphrase: str(required=False)
+  passphrase_type: enum('ASCII', 'HEX', required=False)
+
+wireless_rf_profile:
+  name: str()
+  default_rf_profile: bool(required=False)
+  enable_radio_type_5ghz: bool(required=False)
+  enable_radio_type_2_4ghz: bool(required=False)
+  enable_radio_type_6ghz: bool(required=False)
+  radio_type_5ghz_properties: include('rf_radio_5ghz', required=False)
+  radio_type_2_4ghz_properties: include('rf_radio_24ghz', required=False)
+  radio_type_6ghz_properties: include('rf_radio_6ghz', required=False)
+
+rf_radio_5ghz:
+  parent_profile: enum('HIGH', 'TYPICAL', 'LOW', 'CUSTOM', required=False)
+  radio_channels: str(required=False)
+  data_rates: str(required=False)
+  mandatory_data_rates: str(required=False)
+  power_threshold_v1: int(min=-80, max=-50, required=False)
+  rx_sop_threshold: enum('HIGH', 'MEDIUM', 'LOW', 'AUTO', 'CUSTOM', required=False)
+  min_power_level: int(min=-10, max=30, required=False)
+  max_power_level: int(min=-10, max=30, required=False)
+  channel_width: enum('20', '40', '80', '160', 'best', required=False)
+  preamble_puncture: bool(required=False)
+  zero_wait_dfs_enable: bool(required=False)
+  custom_rx_sop_threshold: int(min=-85, max=-60, required=False)
+  max_radio_clients: int(min=0, max=500, required=False)
+  fra_properties_a: include('rf_fra_a', required=False)
+  coverage_hole_detection_properties: include('rf_chd', required=False)
+  spatial_reuse_properties: include('rf_sr', required=False)
+
+rf_radio_24ghz:
+  parent_profile: enum('HIGH', 'TYPICAL', 'LOW', 'CUSTOM', required=False)
+  radio_channels: str(required=False)
+  data_rates: str(required=False)
+  mandatory_data_rates: str(required=False)
+  power_threshold_v1: int(min=-80, max=-50, required=False)
+  rx_sop_threshold: enum('HIGH', 'MEDIUM', 'LOW', 'AUTO', 'CUSTOM', required=False)
+  min_power_level: int(min=-10, max=30, required=False)
+  max_power_level: int(min=-10, max=30, required=False)
+  custom_rx_sop_threshold: int(min=-85, max=-60, required=False)
+  max_radio_clients: int(min=0, max=500, required=False)
+  coverage_hole_detection_properties: include('rf_chd', required=False)
+  spatial_reuse_properties: include('rf_sr', required=False)
+
+rf_radio_6ghz:
+  parent_profile: enum('CUSTOM', required=False)
+  radio_channels: str(required=False)
+  data_rates: str(required=False)
+  mandatory_data_rates: str(required=False)
+  power_threshold_v1: int(min=-80, max=-50, required=False)
+  rx_sop_threshold: enum('HIGH', 'MEDIUM', 'LOW', 'AUTO', 'CUSTOM', required=False)
+  min_power_level: int(min=-10, max=30, required=False)
+  max_power_level: int(min=-10, max=30, required=False)
+  channel_width: enum('20', '40', '80', '160', '320', 'best', required=False)
+  enable_standard_power_service: bool(required=False)
+  multi_bssid_properties: include('rf_multi_bssid', required=False)
+  preamble_puncture: bool(required=False)
+  min_dbs_width: enum(20, 40, 80, 160, 320, required=False)
+  max_dbs_width: enum(20, 40, 80, 160, 320, required=False)
+  max_radio_clients: int(min=0, max=500, required=False)
+  custom_rx_sop_threshold: int(min=-85, max=-60, required=False)
+  psc_enforcing_enabled: bool(required=False)
+  discovery_frames_6ghz: enum('None', 'Broadcast Probe Response', 'FILS Discovery', required=False)
+  broadcast_probe_response_interval: int(min=5, max=25, required=False)
+  fra_properties_c: include('rf_fra_c', required=False)
+  coverage_hole_detection_properties: include('rf_chd', required=False)
+  spatial_reuse_properties: include('rf_sr', required=False)
+
+rf_fra_a:
+  client_aware: bool(required=False)
+  client_select: int(min=0, max=100, required=False)
+  client_reset: int(min=0, max=100, required=False)
+
+rf_fra_c:
+  client_reset_count: int(min=1, max=10, required=False)
+  client_utilization_threshold: int(min=0, max=100, required=False)
+
+rf_chd:
+  chd_client_level: int(min=1, max=200, required=False)
+  chd_data_rssi_threshold: int(min=-90, max=-60, required=False)
+  chd_voice_rssi_threshold: int(min=-90, max=-60, required=False)
+  chd_exception_level: int(min=0, max=100, required=False)
+
+rf_sr:
+  dot11ax_non_srg_obss_packet_detect: bool(required=False)
+  dot11ax_non_srg_obss_packet_detect_max_threshold: int(min=-82, max=-62, required=False)
+  dot11ax_srg_obss_packet_detect: bool(required=False)
+  dot11ax_srg_obss_packet_detect_min_threshold: int(min=-82, max=-62, required=False)
+  dot11ax_srg_obss_packet_detect_max_threshold: int(min=-82, max=-62, required=False)
+
+rf_multi_bssid:
+  dot11ax_parameters: include('rf_dot11ax', required=False)
+  dot11be_parameters: include('rf_dot11be', required=False)
+  target_wake_time: bool(required=False)
+  twt_broadcast_support: bool(required=False)
+
+rf_dot11ax:
+  ofdma_down_link: bool(required=False)
+  ofdma_up_link: bool(required=False)
+  mu_mimo_up_link: bool(required=False)
+  mu_mimo_down_link: bool(required=False)
+
+rf_dot11be:
+  ofdma_down_link: bool(required=False)
+  ofdma_up_link: bool(required=False)
+  mu_mimo_up_link: bool(required=False)
+  mu_mimo_down_link: bool(required=False)
+  ofdma_multi_ru: bool(required=False)
+
+network_profiles:
+  switching: list(include('np_switching'), required=False, primary_key='name')
+  wireless: list(include('np_wireless'), required=False, primary_key='name')
+
+np_switching:
+  name: str()
+  sites: list(str(), required=False)
+  dayn_templates: list(str(), required=False)
+  onboarding_templates: list(str(), required=False)
+
+np_wireless:
+  name: str()
+  sites: list(str(), required=False)
+  ssid_details: list(include('np_wireless_ssid'), required=False, primary_key='name')
+  feature_templates: list(str(ref='wireless_feature_template'), required=False)
+  additional_interfaces: list(str(ref='wireless_interface'), required=False)
+  ap_zones: list(include('np_wireless_ap_zone'), required=False, primary_key='name', ref_name='ap_zone')
+  site_tags: list(include('np_wireless_site_tag'), required=False, primary_key='name')
+  policy_tags: list(include('np_wireless_policy_tag'), required=False, primary_key='name')
+
+np_wireless_ssid:
+  name: str(ref='ssid')
+  enable_fabric: bool(required=False)
+  enable_flex_connect: bool(required=False)
+  local_to_vlan: int(required=False)
+  wlan_profile_name: str(required=False)
+  interface_name: str(required=False)
+  dot11be_profile_name: str(required=False)
+  anchor_group_name: str(required=False)
+  vlan_group_name: str(required=False)
+
+np_wireless_ap_zone:
+  name: str()
+  rf_profile_name: str(ref='rf_profile')
+  ssids: list(str(ref='ssid'))
+
+np_wireless_site_tag:
+  name: str()
+  ap_profile_name: str(ref='ap_profile')
+  flex_profile_name: str(required=False)
+  sites: list(str())
+
+np_wireless_policy_tag:
+  name: str()
+  ap_zones: list(str(ref='ap_zone'), required=False)
+  sites: list(str())
+
+lan_automation:
+  devices: list(include('lan_automation_device'), required=False, primary_key='name')
+  links: list(include('lan_automation_link'), required=False, primary_key='name')
+
+lan_automation_device:
+  name: str()
+  status: enum('START', 'STOP')
+  discovered_device_site_name_hierarchy: str()
+  primary_device_management_ip_address: ip(type='address')
+  peer_device_management_ip_address: ip(required=False, type='address')
+  secondary_device_management_ip_address: ip(required=False, type='address')
+  primary_device_interface_names: list(str(), required=False)
+  ip_pools: list(include('lan_auto_ip_pool'), required=False, primary_key='ip_pool_name')
+  multicast_enabled: bool(required=False)
+  host_name_prefix: str(required=False)
+  isis_domain_password: str(required=False)
+  isis_domain_password_version: int(min=1, required=False)
+  advertise_lan_automation_routes_into_bgp: bool(required=False)
+  redistribute_isis_to_bgp: bool(required=False)
+  discovery_level: int(min=1, max=5, required=False)
+  discovery_timeout: int(min=20, max=10080, required=False)
+  discovery_devices: list(include('lan_auto_device'), required=False)
+
+lan_automation_link:
+  name: str()
+  action: enum('ADD_LINK', 'DELETE_LINK')
+  primary_device_management_ip_address: ip(type='address')
+  primary_device_interface_name: str()
+  secondary_device_management_ip_address: ip(type='address')
+  secondary_device_interface_name: str()
+  ip_pool_name: str(required=False)
+
+lan_auto_ip_pool:
+  ip_pool_name: str()
+  ip_pool_role: enum('MAIN_POOL', 'PHYSICAL_LINK_POOL', 'PRINCIPAL_IP_ADDRESS_POOL', 'LINK_OVERLAPPING_IP_POOL', required=False)
+
+lan_auto_device:
+  device_serial_number: str()
+  device_host_name: str(required=False)
+  device_site_name_hierarchy: str(required=False)
+  device_management_ip_address: ip(required=False, type='address')

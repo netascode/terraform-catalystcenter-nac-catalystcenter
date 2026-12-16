@@ -93,7 +93,7 @@ locals {
     && lookup(local.device_ip_to_id, try(device.device_ip, ""), null) == null
   ]
 
-  missing_access_points_error = length(local.missing_access_points) > 0 ? "❌ The following access points are not found in Catalyst Center inventory:\n\n${join("\n", [for d in local.missing_access_points : "  • ${d.name} (Serial: ${try(d.serial_number, "N/A")}, FQDN: ${try(d.fqdn_name, "N/A")}, Site: ${d.site})"])}\n\nAn access point is resolved by `serial_number` first, then `name` / `fqdn_name`. Resolution by `device_ip` does not apply to Catalyst 9100-series (C91xx) or Cisco Wireless (CW91xx) access points, whose management IPs are ephemeral and deliberately excluded from IP-based lookup. Because Catalyst Center also assigns AP hostnames at claim time, `serial_number` is the recommended identifier.\n\nAction required: Add `serial_number` to these access points in the data model, or ensure they are claimed and present in Catalyst Center inventory before running Terraform." : ""
+  missing_access_points_error = length(local.missing_access_points) > 0 ? "❌ The following access points are not found in Catalyst Center inventory:\n\n${join("\n", [for d in local.missing_access_points : "  • ${d.name} (Serial: ${try(d.serial_number, "N/A")}, FQDN: ${try(d.fqdn_name, "N/A")}, Site: ${d.site})"])}\n\nAn access point is resolved by `serial_number` first, then `name` / `fqdn_name`, then an unambiguous management IP except for C91/CW91 platforms. IPs shared by distinct device IDs are omitted from lookup. Because AP management IPs can change and Catalyst Center assigns AP hostnames at claim time, `serial_number` is the recommended identifier.\n\nAction required: Add `serial_number` to these access points in the data model, or use a `name` / `fqdn_name` matching an access point claimed and present in Catalyst Center inventory before running Terraform." : ""
 }
 
 check "access_point_discovery_validation" {
@@ -254,7 +254,7 @@ resource "catalystcenter_provision_access_points" "access_points" {
   rf_profile_name = try(each.value[0].rf_profile)
   site_id         = try(var.use_bulk_api ? coalesce(local.site_id_list_bulk[each.key], local.data_source_created_sites_list[each.key]) : local.site_id_list[each.key], null)
 
-  depends_on = [catalystcenter_assign_device_to_site.access_points_to_site, catalystcenter_planned_access_point_position.planned_ap, catalystcenter_assign_planned_access_points.planned_access_points]
+  depends_on = [catalystcenter_assign_device_to_site.access_points_to_site, catalystcenter_planned_access_point_position.planned_ap, catalystcenter_assign_planned_access_points.planned_access_points, catalystcenter_wireless_device_provision.wireless_controller]
 }
 
 # ---------------------------------------------------------------------------
@@ -653,30 +653,45 @@ locals {
   ap_config_missing_mac_error = length(local.ap_config_missing_mac) > 0 ? "⚠️ The following access points are skipped because Catalyst Center returned no ethernet MAC address for them:\n\n${join("\n", [for name in local.ap_config_missing_mac : "  • ${name} (Serial: ${try(local.ap_devices[name].serial_number, "N/A")})"])}\n\nThe Configure Access Points intent API selects access points by their ethernet MAC address (`apEthernetMacAddress` in inventory) and accepts no other identifier. Note this is not the device `macAddress`, which on an access point is the base radio MAC. An ethernet MAC is only present once the access point has been claimed and is in inventory.\n\nEvery other access point in the same configuration is applied normally. Re-run once these access points are claimed to configure them too." : ""
 }
 
+locals {
+  # Precondition conditions below, by index; count reads the same list.
+  ap_configuration_checks = [
+    length(local.ap_unknown_config_refs) == 0,
+    length(local.ap_hostname_without_serial) == 0,
+    length(local.ap_config_location_conflict) == 0,
+    length(local.ap_config_role_rf_conflict) == 0,
+    length(local.ap_config_rf_mode_conflict) == 0,
+    length(local.ap_config_width_on_24ghz) == 0,
+  ]
+}
+
+# Created only when a precondition fails.
 resource "terraform_data" "ap_configuration_validation" {
+  count = alltrue(local.ap_configuration_checks) ? 0 : 1
+
   lifecycle {
     precondition {
-      condition     = length(local.ap_unknown_config_refs) == 0
+      condition     = local.ap_configuration_checks[0]
       error_message = local.ap_unknown_config_refs_error
     }
     precondition {
-      condition     = length(local.ap_hostname_without_serial) == 0
+      condition     = local.ap_configuration_checks[1]
       error_message = local.ap_hostname_without_serial_error
     }
     precondition {
-      condition     = length(local.ap_config_location_conflict) == 0
+      condition     = local.ap_configuration_checks[2]
       error_message = local.ap_config_location_conflict_error
     }
     precondition {
-      condition     = length(local.ap_config_role_rf_conflict) == 0
+      condition     = local.ap_configuration_checks[3]
       error_message = local.ap_config_role_rf_conflict_error
     }
     precondition {
-      condition     = length(local.ap_config_rf_mode_conflict) == 0
+      condition     = local.ap_configuration_checks[4]
       error_message = local.ap_config_rf_mode_conflict_error
     }
     precondition {
-      condition     = length(local.ap_config_width_on_24ghz) == 0
+      condition     = local.ap_configuration_checks[5]
       error_message = local.ap_config_width_on_24ghz_error
     }
   }
