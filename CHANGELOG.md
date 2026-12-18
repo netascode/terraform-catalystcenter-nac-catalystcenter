@@ -1,4 +1,4 @@
-## 1.1.0 (unreleased)
+## 1.1.0
 
 **New Features:**
 - Add `sync_device_credentials` to sites to push the assigned CLI and SNMP credentials to the site's devices
@@ -11,6 +11,7 @@
 - Add a WLC provisioning dependency to AP provisioning to prevent `NCWL10802` when a managed AP location is newly added and the WLC is reprovisioned in the same apply
 - Fix `Duplicate object key` when inventory devices share a management IP; a shared `device_ip` no longer identifies a device
 - Fail the plan when an access point in `ASSIGN` or `PROVISION` state is identifiable only by a shared `device_ip`; add `serial_number`, `name` or `fqdn_name`
+- Fix access points in `PROVISION` state being included in generic device provisioning
 - Fix `terraform import` failing with `Invalid count argument` or `Invalid for_each argument`
 
 **Improvements:**
