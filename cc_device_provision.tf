@@ -470,8 +470,15 @@ resource "catalystcenter_wireless_device_provision" "wireless_controller" {
   depends_on = [catalystcenter_building.building, catalystcenter_floor.floor, catalystcenter_area.area_0, catalystcenter_area.area_1, catalystcenter_area.area_2, catalystcenter_area.area_3, catalystcenter_area.area_4, catalystcenter_area.area_5, catalystcenter_area.area_6, catalystcenter_area.area_7, catalystcenter_area.area_8, catalystcenter_area.area_9, catalystcenter_area.area_10, time_sleep.wait_for_managed_ap_locations, catalystcenter_assign_managed_ap_locations.managed_ap_locations, catalystcenter_assign_anchor_managed_ap_locations.anchor_managed_ap_locations, catalystcenter_assign_device_to_site.wireless_devices_to_site, catalystcenter_wireless_ssid.ssid, catalystcenter_wireless_profile.wireless_profile, data.catalystcenter_sites.created_sites]
 }
 
+# Derived from the data model only, so counts based on them are known
+# without other resources being planned (e.g. during `terraform import`).
+locals {
+  managed_ap_location_devices        = { for device in try(local.catalyst_center.inventory.devices, []) : device.name => device if(strcontains(device.state, "PROVISION")) && (contains(try(device.fabric_roles, []), "WIRELESS_CONTROLLER_NODE") || try(device.primary_managed_ap_locations, null) != null || try(device.secondary_managed_ap_locations, null) != null) && contains(local.sites, try(device.site, "NONE")) }
+  anchor_managed_ap_location_devices = { for device in try(local.catalyst_center.inventory.devices, []) : device.name => device if(strcontains(device.state, "PROVISION")) && try(device.anchor_managed_ap_locations, null) != null && contains(local.sites, try(device.site, "NONE")) }
+}
+
 resource "catalystcenter_assign_managed_ap_locations" "managed_ap_locations" {
-  for_each = { for device in try(local.catalyst_center.inventory.devices, []) : device.name => device if(strcontains(device.state, "PROVISION")) && (contains(try(device.fabric_roles, []), "WIRELESS_CONTROLLER_NODE") || try(device.primary_managed_ap_locations, null) != null || try(device.secondary_managed_ap_locations, null) != null) && contains(local.sites, try(device.site, "NONE")) }
+  for_each = local.managed_ap_location_devices
 
   primary_managed_ap_locations_site_ids   = [for site in try(each.value.primary_managed_ap_locations, []) : try(local.site_id_list[each.value.primary_managed_ap_locations], local.site_id_list[site], coalesce(local.site_id_list_bulk[site], local.data_source_created_sites_list[site]), null)]
   secondary_managed_ap_locations_site_ids = [for site in try(each.value.secondary_managed_ap_locations, []) : try(local.site_id_list[each.value.secondary_managed_ap_locations], local.site_id_list[site], coalesce(local.site_id_list_bulk[site], local.data_source_created_sites_list[site]), null)]
@@ -485,7 +492,7 @@ resource "catalystcenter_assign_managed_ap_locations" "managed_ap_locations" {
 }
 
 resource "catalystcenter_assign_anchor_managed_ap_locations" "anchor_managed_ap_locations" {
-  for_each = { for device in try(local.catalyst_center.inventory.devices, []) : device.name => device if(strcontains(device.state, "PROVISION")) && try(device.anchor_managed_ap_locations, null) != null && contains(local.sites, try(device.site, "NONE")) }
+  for_each = local.anchor_managed_ap_location_devices
 
   anchor_managed_ap_locations_site_ids = [for site in try(each.value.anchor_managed_ap_locations, []) : try(local.site_id_list[site], local.site_id_list_bulk[site], local.data_source_created_sites_list[site], null)]
   device_id = coalesce(
@@ -499,7 +506,7 @@ resource "catalystcenter_assign_anchor_managed_ap_locations" "anchor_managed_ap_
 
 # Waits only when managed AP locations are assigned.
 resource "time_sleep" "wait_for_managed_ap_locations" {
-  count = length(catalystcenter_assign_managed_ap_locations.managed_ap_locations) + length(catalystcenter_assign_anchor_managed_ap_locations.anchor_managed_ap_locations) > 0 ? 1 : 0
+  count = length(local.managed_ap_location_devices) + length(local.anchor_managed_ap_location_devices) > 0 ? 1 : 0
 
   depends_on = [catalystcenter_assign_managed_ap_locations.managed_ap_locations, catalystcenter_assign_anchor_managed_ap_locations.anchor_managed_ap_locations]
 
