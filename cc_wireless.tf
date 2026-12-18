@@ -576,13 +576,19 @@ resource "catalystcenter_wireless_profile_policy_tag" "policy_tag" {
   }
 }
 
-# Removing an ancestor assignment deletes its site/policy tags on the controller.
-# Schedule recreation in the same apply; site order alone must not trigger it.
-resource "terraform_data" "wireless_profile_tag_assignment" {
-  for_each = {
+# Derived from the data model only, so its keys are known without other
+# resources being planned (e.g. during `terraform import`).
+locals {
+  wireless_profile_tag_assignments = {
     for key, tag in merge(local.wireless_profile_site_tags, local.wireless_profile_policy_tags) : key => tag
     if length(try(tag.sites, [])) > 0 && anytrue([for site in tag.sites : contains(local.sites, site)])
   }
+}
+
+# Removing an ancestor assignment deletes its site/policy tags on the controller.
+# Schedule recreation in the same apply; site order alone must not trigger it.
+resource "terraform_data" "wireless_profile_tag_assignment" {
+  for_each = local.wireless_profile_tag_assignments
 
   triggers_replace = sort([
     for site in try(catalystcenter_network_profile_for_sites_assignments.site_to_wireless_network_profile[each.value.wireless_profile_name].items, []) : site.id
@@ -592,11 +598,11 @@ resource "terraform_data" "wireless_profile_tag_assignment" {
 # Assignment task completion precedes the controller's cascaded tag cleanup.
 # Allow that cleanup to settle before recreating tags for the retained sites.
 resource "time_sleep" "wireless_profile_tag_assignment" {
-  for_each = terraform_data.wireless_profile_tag_assignment
+  for_each = local.wireless_profile_tag_assignments
 
   create_duration = "60s"
   triggers = {
-    assignment = each.value.id
+    assignment = terraform_data.wireless_profile_tag_assignment[each.key].id
   }
 }
 
