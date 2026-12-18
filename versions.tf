@@ -9,7 +9,7 @@ terraform {
   required_providers {
     catalystcenter = {
       source  = "CiscoDevNet/catalystcenter"
-      version = "~> 0.6.11"
+      version = "~> 0.6.12"
     }
     utils = {
       source  = "netascode/utils"
