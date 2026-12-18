@@ -651,13 +651,19 @@ resource "catalystcenter_deploy_template" "regular_template_deploy" {
   depends_on = [catalystcenter_device_role.role, catalystcenter_provision_devices.provision_devices, catalystcenter_provision_device.provision_device, time_sleep.provision_device_wait, catalystcenter_template_version.regular_commit_version, data.catalystcenter_template_versions.template_versions]
 }
 
-resource "catalystcenter_deploy_template" "regular_template_deploy_before_fabric" {
-  for_each = {
+# Derived from the data model only, so counts based on it are known
+# without other resources being planned (e.g. during `terraform import`).
+locals {
+  regular_template_deploy_before_fabric_targets = {
     for tmpl, devices in local.templates_by_device_before_fabric : tmpl => devices
     if try(local.template_lookup_extended[tmpl].composite, false) == false &&
     try(local.template_lookup_extended[tmpl].template_type, null) == "dayn" &&
     length([for d in devices : d if(strcontains(d.state, "PROVISION")) && contains(local.sites, try(d.site, "NONE"))]) > 0
   }
+}
+
+resource "catalystcenter_deploy_template" "regular_template_deploy_before_fabric" {
+  for_each = local.regular_template_deploy_before_fabric_targets
 
   template_id              = try(catalystcenter_template.regular_template[each.key].id, data.catalystcenter_template.template[each.key].id, data.catalystcenter_template.template[local.resource_key_to_template_key[each.key]].id, data.catalystcenter_template.unmanaged[each.key].id)
   redeploy                 = try(local.template_lookup_extended[each.key].redeploy_template, "NEVER")
@@ -707,9 +713,9 @@ resource "catalystcenter_deploy_template" "regular_template_deploy_before_fabric
 # Aggregate pre-fabric deployments into one dependency for the fabric graph.
 resource "terraform_data" "before_fabric_template_deployments" {
   count = sum([
-    length(catalystcenter_deploy_template.regular_template_deploy_before_fabric),
-    length(catalystcenter_deploy_template.composite_template_deploy_before_fabric),
-    length(catalystcenter_deploy_template.unmanaged_composite_template_deploy_before_fabric),
+    length(local.regular_template_deploy_before_fabric_targets),
+    length(local.managed_composite_targets_by_phase.before_fabric),
+    length(local.unmanaged_composite_targets_by_phase.before_fabric),
   ]) > 0 ? 1 : 0
 
   input = merge(
