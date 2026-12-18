@@ -475,4 +475,9 @@ locals {
       "${f.parent_name_hierarchy}/${f.name}" => f.id
     } : {}
   )
+
+  # Paths of the sites this state creates: the keys of site_id_list (or of
+  # site_id_list_bulk with the bulk API), derived from the data model only so
+  # for_each conditions using them are known during `terraform import`.
+  created_site_paths = [for site in local.all_sites_in_yaml : site if contains(local.sites, site)]
 }

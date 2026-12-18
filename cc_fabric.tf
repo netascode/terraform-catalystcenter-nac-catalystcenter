@@ -297,9 +297,9 @@ resource "catalystcenter_fabric_zone" "fabric_zone" {
     for zone in try(local.fabric_zones, []) : zone.name => zone
     if contains(local.sites, zone.parent_fabric_site_name) && (
       var.use_bulk_api ? (
-        contains(keys(local.site_id_list_bulk), zone.name)
+        contains(local.created_site_paths, zone.name)
         ) : (
-        contains(keys(local.site_id_list), zone.name) ||
+        contains(local.created_site_paths, zone.name) ||
         contains(keys(local.data_source_site_list), zone.name)
       )
     )
@@ -871,8 +871,15 @@ resource "catalystcenter_fabric_device" "control_plane_device" {
   depends_on = [catalystcenter_device_role.role, catalystcenter_provision_devices.provision_devices, catalystcenter_provision_device.provision_device]
 }
 
+# Derived from the data model only, so conditions based on them are known
+# without other resources being planned (e.g. during `terraform import`).
+locals {
+  fabric_wireless_controller_devices = { for device in local.fabric_devices_flat : device.name => device if(strcontains(try(device.state, ""), "PROVISION")) && contains(try(device.fabric_roles, []), "WIRELESS_CONTROLLER_NODE") && contains(local.sites, device.fabric_site_name) && var.use_bulk_api == false }
+  fabric_ewlc_devices                = { for device in local.fabric_devices_flat : device.name => device if(strcontains(try(device.state, ""), "PROVISION")) && contains(try(device.fabric_roles, []), "EMBEDDED_WIRELESS_CONTROLLER_NODE") && contains(local.sites, device.fabric_site_name) }
+}
+
 resource "catalystcenter_fabric_device" "wireless_controller" {
-  for_each = { for device in local.fabric_devices_flat : device.name => device if(strcontains(try(device.state, ""), "PROVISION")) && contains(try(device.fabric_roles, []), "WIRELESS_CONTROLLER_NODE") && contains(local.sites, device.fabric_site_name) && var.use_bulk_api == false }
+  for_each = local.fabric_wireless_controller_devices
 
   network_device_id = coalesce(
     try(lookup(local.device_name_to_id, each.value.name, null), null),
@@ -907,7 +914,7 @@ resource "catalystcenter_fabric_device" "edge_device" {
 }
 
 resource "catalystcenter_fabric_ewlc" "ewlc_device" {
-  for_each = { for device in local.fabric_devices_flat : device.name => device if(strcontains(try(device.state, ""), "PROVISION")) && contains(try(device.fabric_roles, []), "EMBEDDED_WIRELESS_CONTROLLER_NODE") && contains(local.sites, device.fabric_site_name) }
+  for_each = local.fabric_ewlc_devices
 
   network_device_id = coalesce(
     try(lookup(local.device_name_to_id, each.value.name, null), null),
@@ -935,7 +942,7 @@ resource "catalystcenter_fabric_vlan_to_ssid" "vlan_to_ssid" {
         security_group_name = try(ssid.security_group_name, null)
       }]
     }
-    if local.wireless_controllers && contains(local.sites, site.name) && length(try(site.wireless_ssids, [])) != 0 && (var.use_bulk_api || length(keys(catalystcenter_fabric_device.wireless_controller)) > 0 || length(keys(catalystcenter_fabric_ewlc.ewlc_device)) > 0)
+    if local.wireless_controllers && contains(local.sites, site.name) && length(try(site.wireless_ssids, [])) != 0 && (var.use_bulk_api || length(keys(local.fabric_wireless_controller_devices)) > 0 || length(keys(local.fabric_ewlc_devices)) > 0)
   }
 
   fabric_id = catalystcenter_fabric_site.fabric_site[each.key].id
@@ -1390,45 +1397,8 @@ resource "catalystcenter_fabric_port_channel" "port_channel" {
 }
 
 # Aggregate fabric resources into one dependency for post-fabric deployments.
-# Created only when a fabric resource exists; count mirrors depends_on.
+# Always created: a count based on these resources is unknown during `terraform import`.
 resource "terraform_data" "fabric_configuration_complete" {
-  count = sum([
-    length(catalystcenter_transit_network.transit),
-    length(catalystcenter_apply_pending_fabric_events.fabric_pending_events),
-    length(catalystcenter_fabric_zone.fabric_zone),
-    length(catalystcenter_fabric_l3_virtual_network.global_l3_vn),
-    length(catalystcenter_virtual_network_to_fabric_site.l3_vn_to_fabric_site),
-    length(catalystcenter_virtual_network_to_fabric_site.l3_vn_to_fabric_zone),
-    length(catalystcenter_fabric_l3_virtual_network.l3_vn),
-    length(catalystcenter_fabric_l3_virtual_network.anchored_site_l3_vn),
-    length(catalystcenter_fabric_l2_virtual_network.l2_vn),
-    length(catalystcenter_fabric_l2_virtual_network.l2_vn_zone),
-    length(catalystcenter_anycast_gateway.anycast_gateway),
-    length(catalystcenter_anycast_gateway.anycast_gateway_anchoring),
-    length(catalystcenter_anycast_gateway.anycast_gateway_zone),
-    length(catalystcenter_anycast_gateways.anycast_gateways),
-    length(catalystcenter_anycast_gateways.anycast_gateways_anchoring),
-    length(catalystcenter_anycast_gateways.anycast_gateways_zone),
-    length(catalystcenter_fabric_devices.fabric_devices),
-    length(catalystcenter_fabric_devices.fabric_devices_zone),
-    length(catalystcenter_fabric_device.border_device),
-    length(catalystcenter_fabric_device.control_plane_device),
-    length(catalystcenter_fabric_device.wireless_controller),
-    length(catalystcenter_fabric_device.edge_device),
-    length(catalystcenter_fabric_ewlc.ewlc_device),
-    length(catalystcenter_fabric_vlan_to_ssid.vlan_to_ssid),
-    length(catalystcenter_fabric_l3_handoff_sda_transit.sda_transit),
-    length(catalystcenter_fabric_l3_handoff_ip_transits.l3_handoff_ip_transits),
-    length(catalystcenter_fabric_l2_handoff.l2_handoff),
-    length(catalystcenter_fabric_l2_handoff.l2_handoff_no_anycast),
-    length(catalystcenter_fabric_port_assignments.port_assignments),
-    length(catalystcenter_fabric_multicast_virtual_networks.multicast),
-    length(catalystcenter_fabric_multicast_replication_mode.replication_mode),
-    length(catalystcenter_wireless_fabric_multicast.wireless_multicast),
-    length(catalystcenter_extranet_policy.extranet_policy),
-    length(catalystcenter_fabric_port_channel.port_channel),
-  ]) > 0 ? 1 : 0
-
   depends_on = [
     catalystcenter_transit_network.transit,
     catalystcenter_apply_pending_fabric_events.fabric_pending_events,
